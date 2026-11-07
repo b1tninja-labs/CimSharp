@@ -19,7 +19,7 @@ So, apart from initialization, everything is called through function tables. Thi
 
 ## Plan
 
-1. **Sessions and queries:** bind `MI_ApplicationFT.NewSession`, `MI_SessionFT.QueryInstances`, `MI_Operation_GetInstance` and the `MI_Instance` accessors. Exit: list `Win32_OperatingSystem`, then Hyper-V's `Msvm_ComputerSystem`.
+1. **Sessions and queries: done (2026-11-07).** Bound `MI_ApplicationFT.NewSession`, `MI_SessionFT.QueryInstances` and `Close`, `MI_OperationFT.GetInstance` and `Close`, and the `MI_InstanceFT` accessors (`GetClassName`, `GetElementCount`, `GetElementAt`, `Delete`). Synchronous operations (null callbacks). Under a NativeAOT publish, with no trimming or AOT warnings, the smoke app lists `Win32_OperatingSystem` and Hyper-V's `Msvm_ComputerSystem` from a non-elevated process on this host. Not decoded yet: datetime, embedded instances, references, and some array types.
 2. **Method calls with embedded instances:** `MI_SessionFT.Invoke`, building `MI_Instance` arguments. Exit: Hyper-V `DefineSystem` on a test host, followed by job polling.
 3. **Generator:** read class definitions (`MI_SessionFT.GetClass`) and emit typed C# classes and Python bindings.
 4. **Async:** MI supports asynchronous operations with callbacks; map them to `Task` in C#.
