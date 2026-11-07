@@ -20,7 +20,12 @@ So, apart from initialization, everything is called through function tables. Thi
 ## Plan
 
 1. **Sessions and queries: done (2026-11-07).** Bound `MI_ApplicationFT.NewSession`, `MI_SessionFT.QueryInstances` and `Close`, `MI_OperationFT.GetInstance` and `Close`, and the `MI_InstanceFT` accessors (`GetClassName`, `GetElementCount`, `GetElementAt`, `Delete`). Synchronous operations (null callbacks). Under a NativeAOT publish, with no trimming or AOT warnings, the smoke app lists `Win32_OperatingSystem` and Hyper-V's `Msvm_ComputerSystem` from a non-elevated process on this host. Not decoded yet: datetime, embedded instances, references, and some array types.
-2. **Method calls with embedded instances:** `MI_SessionFT.Invoke`, building `MI_Instance` arguments. Exit: Hyper-V `DefineSystem` on a test host, followed by job polling.
+2. **Method calls with embedded instances: done (2026-11-07).** Bound `MI_SessionFT.Invoke`, `MI_ApplicationFT.NewInstance` (parameter sets are `NewInstance("Parameters")`), `MI_InstanceFT.Clone`, `AddElement` and `SetElement`, and the `MI_XML` serializer. The serializer has no function table on its handle; it is reached through the `mi_clientFT_V1` data export (mi.h line 6682) via `NativeLibrary.GetExport`. Findings:
+   - Hyper-V wants EmbeddedInstance parameters as CIM-XML **strings**. Passing an instance handle fails ("Unable to cast ... InstanceHandle to ... String" in the PowerShell prototype). The `MI_XML` serializer's output is byte-for-byte the form that works.
+   - References (`DestroySystem`'s `AffectedSystem`) are passed as `MI_REFERENCE` with the target instance.
+   - `DefineSystem` and `ModifyResourceSettings` returned 0 (synchronous) on this host; `DestroySystem` returned 4096 with a `Job` reference to poll (`Msvm_ConcreteJob.JobState` 7 = completed).
+   - Without Hyper-V rights the provider **hides** `Msvm_VirtualSystemManagementService` (an empty result, not access denied), while still returning the host's `Msvm_ComputerSystem`. Callers must check for this explicitly.
+   - `samples/HyperVSpike`, published with NativeAOT and run elevated: DefineSystem 38 ms, ModifyResourceSettings 5 ms (memory 1024 → 2048 MB, read back), DestroySystem 4 ms plus 3 ms of job time. One throwaway VM, cleaned up.
 3. **Generator:** read class definitions (`MI_SessionFT.GetClass`) and emit typed C# classes and Python bindings.
 4. **Async:** MI supports asynchronous operations with callbacks; map them to `Task` in C#.
 

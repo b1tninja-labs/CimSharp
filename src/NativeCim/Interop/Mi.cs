@@ -75,6 +75,59 @@ public unsafe struct MI_ApplicationFT
 
     /// <summary>NewSession(application, protocol, destination, options, callbacks, extendedError, session)</summary>
     public delegate* unmanaged[Stdcall]<MI_Application*, char*, char*, void*, void*, MI_Instance**, MI_Session*, MiResult> NewSession;
+    /// <summary>NewHostedProvider. Not bound.</summary>
+    public nint NewHostedProvider;
+    /// <summary>NewInstance(application, className, classRTTI, instance). "Parameters" makes a parameter set.</summary>
+    public delegate* unmanaged[Stdcall]<MI_Application*, char*, void*, MI_Instance**, MiResult> NewInstance;
+    /// <summary>NewDestinationOptions. Not bound.</summary>
+    public nint NewDestinationOptions;
+    /// <summary>NewOperationOptions. Not bound.</summary>
+    public nint NewOperationOptions;
+    /// <summary>NewSubscriptionDeliveryOptions. Not bound.</summary>
+    public nint NewSubscriptionDeliveryOptions;
+    /// <summary>NewSerializer(application, flags, format, serializer)</summary>
+    public delegate* unmanaged[Stdcall]<MI_Application*, uint, char*, MI_Serializer*, MiResult> NewSerializer;
+}
+
+/// <summary>struct _MI_Serializer (line 5914). It has no function table; calls go through mi_clientFT_V1.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct MI_Serializer
+{
+    /// <summary>Reserved.</summary>
+    public ulong Reserved1;
+    /// <summary>Reserved.</summary>
+    public nint Reserved2;
+}
+
+/// <summary>struct _MI_SerializerFT (line 5924).</summary>
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct MI_SerializerFT
+{
+    /// <summary>Close(serializer)</summary>
+    public delegate* unmanaged[Stdcall]<MI_Serializer*, MiResult> Close;
+    /// <summary>SerializeClass. Not bound.</summary>
+    public nint SerializeClass;
+    /// <summary>SerializeInstance(serializer, flags, instance, buffer, bufferLength, bufferNeeded)</summary>
+    public delegate* unmanaged[Stdcall]<MI_Serializer*, uint, MI_Instance*, byte*, uint, uint*, MiResult> SerializeInstance;
+}
+
+/// <summary>
+/// Leading entries of MI_ClientFT_V1 (line 6667). mi.dll exports a pointer to it as the data
+/// symbol mi_clientFT_V1 (line 6682); the serializer is only reachable through it.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct MI_ClientFT_V1
+{
+    /// <summary>applicationFT.</summary>
+    public nint ApplicationFT;
+    /// <summary>sessionFT.</summary>
+    public nint SessionFT;
+    /// <summary>operationFT.</summary>
+    public nint OperationFT;
+    /// <summary>hostedProviderFT.</summary>
+    public nint HostedProviderFT;
+    /// <summary>serializerFT.</summary>
+    public MI_SerializerFT* SerializerFT;
 }
 
 /// <summary>struct _MI_Session (line 6575).</summary>
@@ -105,8 +158,8 @@ public unsafe struct MI_SessionFT
     public nint CreateInstance;
     /// <summary>DeleteInstance. Not bound.</summary>
     public nint DeleteInstance;
-    /// <summary>Invoke. Not bound yet (next spike).</summary>
-    public nint Invoke;
+    /// <summary>Invoke(session, flags, options, namespace, className, methodName, inboundInstance, inboundProperties, callbacks, operation)</summary>
+    public delegate* unmanaged[Stdcall]<MI_Session*, uint, void*, char*, char*, char*, MI_Instance*, MI_Instance*, void*, MI_Operation*, void> Invoke;
     /// <summary>EnumerateInstances. Not bound.</summary>
     public nint EnumerateInstances;
 
@@ -161,8 +214,8 @@ public unsafe struct MI_Instance
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct MI_InstanceFT
 {
-    /// <summary>Clone. Not bound.</summary>
-    public nint Clone;
+    /// <summary>Clone(self, newInstance). The clone is owned by the caller and freed with Delete.</summary>
+    public delegate* unmanaged[Stdcall]<MI_Instance*, MI_Instance**, MiResult> Clone;
     /// <summary>Destruct. Not bound.</summary>
     public nint Destruct;
     /// <summary>Delete(self). Frees instances the caller owns, such as extended errors.</summary>
@@ -177,10 +230,10 @@ public unsafe struct MI_InstanceFT
     public nint GetNameSpace;
     /// <summary>GetElementCount(self, count)</summary>
     public delegate* unmanaged[Stdcall]<MI_Instance*, uint*, MiResult> GetElementCount;
-    /// <summary>AddElement. Not bound.</summary>
-    public nint AddElement;
-    /// <summary>SetElement. Not bound.</summary>
-    public nint SetElement;
+    /// <summary>AddElement(self, name, value, type, flags). Copies the value unless MI_FLAG_BORROW is set.</summary>
+    public delegate* unmanaged[Stdcall]<MI_Instance*, char*, MI_Value*, MiType, uint, MiResult> AddElement;
+    /// <summary>SetElement(self, name, value, type, flags)</summary>
+    public delegate* unmanaged[Stdcall]<MI_Instance*, char*, MI_Value*, MiType, uint, MiResult> SetElement;
     /// <summary>SetElementAt. Not bound.</summary>
     public nint SetElementAt;
     /// <summary>GetElement(self, name, value, type, flags, index)</summary>
@@ -230,10 +283,30 @@ public unsafe struct MI_Value
     [FieldOffset(8)] public uint ArraySize;
 }
 
-/// <summary>The one exported entry point.</summary>
+/// <summary>The exported entry point and the exported client function table.</summary>
 public static unsafe partial class MiNative
 {
     private const string Library = "mi.dll";
+
+    private static MI_ClientFT_V1* s_clientFT;
+
+    /// <summary>
+    /// Reads the mi_clientFT_V1 data export: the address of a pointer to MI_ClientFT_V1.
+    /// </summary>
+    public static MI_ClientFT_V1* ClientFT
+    {
+        get
+        {
+            if (s_clientFT == null)
+            {
+                var module = NativeLibrary.Load(Library);
+                var variable = (MI_ClientFT_V1**)NativeLibrary.GetExport(module, "mi_clientFT_V1");
+                s_clientFT = *variable;
+            }
+
+            return s_clientFT;
+        }
+    }
 
     /// <summary>
     /// MI_Result MI_MAIN_CALL MI_Application_InitializeV1(MI_Uint32 flags, const MI_Char* applicationID,

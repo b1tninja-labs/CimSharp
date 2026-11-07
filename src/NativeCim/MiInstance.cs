@@ -1,0 +1,212 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using NativeCim.Interop;
+
+namespace NativeCim;
+
+/// <summary>
+/// An MI_Instance owned by the caller: a clone of a query result, a new instance, or a
+/// parameter set. Disposing deletes it. Not thread-safe.
+/// </summary>
+public sealed unsafe class MiInstance : IDisposable
+{
+    internal MiInstance(MI_Instance* handle) => Handle = handle;
+
+    internal MI_Instance* Handle { get; private set; }
+
+    /// <summary>A managed copy of the current values.</summary>
+    public CimInstance Snapshot()
+    {
+        ThrowIfDisposed();
+        return CimDecoder.Snapshot(Handle);
+    }
+
+    /// <summary>Adds a string element (for new instances and parameter sets).</summary>
+    public void AddString(string name, string value)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        fixed (char* v = value)
+        {
+            MI_Value mv = default;
+            mv.String = v;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.String, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>Adds a string-array element. Hyper-V passes embedded instances this way, as CIM-XML strings.</summary>
+    public void AddStringArray(string name, IReadOnlyList<string> values)
+    {
+        ThrowIfDisposed();
+        var handles = new GCHandle[values.Count];
+        var pointers = new nint[values.Count];
+        try
+        {
+            for (var i = 0; i < values.Count; i++)
+            {
+                handles[i] = GCHandle.Alloc(values[i], GCHandleType.Pinned);
+                pointers[i] = handles[i].AddrOfPinnedObject();
+            }
+
+            fixed (char* n = name)
+            fixed (nint* data = pointers)
+            {
+                MI_Value mv = default;
+                mv.ArrayData = data;
+                mv.ArraySize = (uint)values.Count;
+                Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.StringArray, 0), $"AddElement {name}");
+            }
+        }
+        finally
+        {
+            foreach (var h in handles)
+            {
+                if (h.IsAllocated)
+                {
+                    h.Free();
+                }
+            }
+        }
+    }
+
+    /// <summary>Adds a reference element pointing at another instance (for example DestroySystem's AffectedSystem).</summary>
+    public void AddReference(string name, MiInstance target)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.Instance = target.Handle;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.Reference, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>Sets an existing uint64 element (for example Msvm_MemorySettingData.VirtualQuantity).</summary>
+    public void SetUInt64(string name, ulong value)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.UInt64 = value;
+            Check(Handle->Ft->SetElement(Handle, n, &mv, MiType.UInt64, 0), $"SetElement {name}");
+        }
+    }
+
+    /// <summary>
+    /// Serializes this instance to CIM-XML with the MI_XML serializer. This is the form Hyper-V
+    /// expects for string parameters marked EmbeddedInstance.
+    /// </summary>
+    public string ToCimXml(MiApplication application)
+    {
+        ThrowIfDisposed();
+        return application.SerializeInstance(Handle);
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Handle == null, this);
+
+    private static void Check(MiResult result, string what)
+    {
+        if (result != MiResult.Ok)
+        {
+            throw new MiException(result, what);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (Handle != null)
+        {
+            MiInterop.DeleteInstance(Handle);
+            Handle = null;
+        }
+    }
+}
+
+/// <summary>Copies MI values into managed objects.</summary>
+internal static unsafe class CimDecoder
+{
+    private const int MaxDepth = 8;
+
+    public static CimInstance Snapshot(MI_Instance* instance, int depth = 0)
+    {
+        char* className = null;
+        instance->Ft->GetClassName(instance, &className);
+
+        uint count = 0;
+        instance->Ft->GetElementCount(instance, &count);
+
+        var properties = new Dictionary<string, object?>((int)count, StringComparer.OrdinalIgnoreCase);
+        for (uint i = 0; i < count; i++)
+        {
+            char* name = null;
+            MI_Value value = default;
+            MiType type = default;
+            uint flags = 0;
+            if (instance->Ft->GetElementAt(instance, i, &name, &value, &type, &flags) != MiResult.Ok || name == null)
+            {
+                continue;
+            }
+
+            properties[new string(name)] = (flags & (uint)MiFlags.Null) != 0 ? null : Decode(in value, type, depth);
+        }
+
+        return new CimInstance(MiInterop.ReadString(className) ?? string.Empty, properties);
+    }
+
+    private static object? Decode(in MI_Value value, MiType type, int depth) => type switch
+    {
+        MiType.Boolean => value.Boolean != 0,
+        MiType.UInt8 => value.UInt8,
+        MiType.SInt8 => value.SInt8,
+        MiType.UInt16 => value.UInt16,
+        MiType.SInt16 => value.SInt16,
+        MiType.UInt32 => value.UInt32,
+        MiType.SInt32 => value.SInt32,
+        MiType.UInt64 => value.UInt64,
+        MiType.SInt64 => value.SInt64,
+        MiType.Real32 => value.Real32,
+        MiType.Real64 => value.Real64,
+        MiType.Char16 => value.Char16,
+        MiType.String => MiInterop.ReadString(value.String),
+        // References and embedded instances (for example a method's Job output) become nested snapshots.
+        MiType.Reference or MiType.Instance =>
+            value.Instance == null || depth >= MaxDepth ? null : Snapshot(value.Instance, depth + 1),
+        MiType.UInt16Array => ReadArray<ushort>(value),
+        MiType.UInt32Array => ReadArray<uint>(value),
+        MiType.UInt64Array => ReadArray<ulong>(value),
+        MiType.StringArray => ReadStringArray(value),
+        // TODO: datetime and the remaining array types.
+        _ => null,
+    };
+
+    private static T[] ReadArray<T>(in MI_Value value) where T : unmanaged =>
+        value.ArrayData == null ? [] : new ReadOnlySpan<T>(value.ArrayData, (int)value.ArraySize).ToArray();
+
+    private static string?[] ReadStringArray(in MI_Value value)
+    {
+        if (value.ArrayData == null)
+        {
+            return [];
+        }
+
+        var data = (char**)value.ArrayData;
+        var items = new string?[value.ArraySize];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = MiInterop.ReadString(data[i]);
+        }
+
+        return items;
+    }
+}
+
+internal static class Utf16
+{
+    public static string FromBytes(ReadOnlySpan<byte> bytes)
+    {
+        var text = Encoding.Unicode.GetString(bytes);
+        return text.TrimEnd('\0');
+    }
+}

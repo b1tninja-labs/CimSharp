@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/MiSmoke/MiSmoke.csproj" />
+    <Project Path="samples/HyperVSpike/HyperVSpike.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NativeCim.Tests/NativeCim.Tests.csproj" />
