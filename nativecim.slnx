@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NativeCim/NativeCim.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/MiSmoke/MiSmoke.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NativeCim.Tests/NativeCim.Tests.csproj" />
+  </Folder>
+</Solution>
