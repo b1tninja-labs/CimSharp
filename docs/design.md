@@ -26,6 +26,7 @@ So, apart from initialization, everything is called through function tables. Thi
    - `DefineSystem` and `ModifyResourceSettings` returned 0 (synchronous) on this host; `DestroySystem` returned 4096 with a `Job` reference to poll (`Msvm_ConcreteJob.JobState` 7 = completed).
    - Without Hyper-V rights the provider **hides** `Msvm_VirtualSystemManagementService` (an empty result, not access denied), while still returning the host's `Msvm_ComputerSystem`. Callers must check for this explicitly.
    - `samples/HyperVSpike`, published with NativeAOT and run elevated: DefineSystem 38 ms, ModifyResourceSettings 5 ms (memory 1024 → 2048 MB, read back), DestroySystem 4 ms plus 3 ms of job time. One throwaway VM, cleaned up.
+   - Added for hyperward's VM listing: `MiInstance.AddUInt32Array` (`GetSummaryInformation`'s `RequestedInformation`), and decoding of reference and instance arrays into `CimInstance?[]` (its `SummaryInformation` output).
 3. **Generator:** read class definitions (`MI_SessionFT.GetClass`) and emit typed C# classes and Python bindings.
 4. **Async:** MI supports asynchronous operations with callbacks; map them to `Task` in C#.
 

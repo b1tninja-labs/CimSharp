@@ -69,6 +69,21 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>Adds a uint32-array element (for example GetSummaryInformation's RequestedInformation).</summary>
+    public void AddUInt32Array(string name, IReadOnlyList<uint> values)
+    {
+        ThrowIfDisposed();
+        var copy = values.ToArray();
+        fixed (char* n = name)
+        fixed (uint* data = copy)
+        {
+            MI_Value mv = default;
+            mv.ArrayData = data;
+            mv.ArraySize = (uint)copy.Length;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.UInt32Array, 0), $"AddElement {name}");
+        }
+    }
+
     /// <summary>Adds a reference element pointing at another instance (for example DestroySystem's AffectedSystem).</summary>
     public void AddReference(string name, MiInstance target)
     {
@@ -177,12 +192,31 @@ internal static unsafe class CimDecoder
         MiType.UInt32Array => ReadArray<uint>(value),
         MiType.UInt64Array => ReadArray<ulong>(value),
         MiType.StringArray => ReadStringArray(value),
+        // For example GetSummaryInformation's SummaryInformation output.
+        MiType.ReferenceArray or MiType.InstanceArray => ReadInstanceArray(value, depth),
         // TODO: datetime and the remaining array types.
         _ => null,
     };
 
     private static T[] ReadArray<T>(in MI_Value value) where T : unmanaged =>
         value.ArrayData == null ? [] : new ReadOnlySpan<T>(value.ArrayData, (int)value.ArraySize).ToArray();
+
+    private static CimInstance?[] ReadInstanceArray(in MI_Value value, int depth)
+    {
+        if (value.ArrayData == null || depth >= MaxDepth)
+        {
+            return [];
+        }
+
+        var data = (MI_Instance**)value.ArrayData;
+        var items = new CimInstance?[value.ArraySize];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = data[i] == null ? null : Snapshot(data[i], depth + 1);
+        }
+
+        return items;
+    }
 
     private static string?[] ReadStringArray(in MI_Value value)
     {

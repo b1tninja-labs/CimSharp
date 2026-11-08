@@ -41,4 +41,14 @@ public class MiInstanceTests(ITestOutputHelper output)
         var values = Assert.IsType<string?[]>(parameters.Snapshot()["ResourceSettings"]);
         Assert.Equal(new[] { "<a/>", "<b/>" }, values.Select(v => v ?? ""));
     }
+
+    [Fact]
+    public void AddUInt32Array_SnapshotRoundTrips()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        parameters.AddUInt32Array("RequestedInformation", [0u, 103u]);
+
+        Assert.Equal(new uint[] { 0, 103 }, parameters.Snapshot()["RequestedInformation"]);
+    }
 }
