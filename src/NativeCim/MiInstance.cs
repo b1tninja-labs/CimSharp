@@ -120,6 +120,19 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>Sets an existing string element (for example Msvm_VirtualSystemSettingData.ElementName).</summary>
+    public void SetString(string name, string value)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        fixed (char* v = value)
+        {
+            MI_Value mv = default;
+            mv.String = v;
+            Check(Handle->Ft->SetElement(Handle, n, &mv, MiType.String, 0), $"SetElement {name}");
+        }
+    }
+
     /// <summary>Sets an existing uint64 element (for example Msvm_MemorySettingData.VirtualQuantity).</summary>
     public void SetUInt64(string name, ulong value)
     {
@@ -208,6 +221,7 @@ internal static unsafe class CimDecoder
         MiType.Real32 => value.Real32,
         MiType.Real64 => value.Real64,
         MiType.Char16 => value.Char16,
+        MiType.DateTime => ReadDateTime(in value),
         MiType.String => MiInterop.ReadString(value.String),
         // References and embedded instances (for example a method's Job output) become nested snapshots.
         MiType.Reference or MiType.Instance =>
@@ -221,6 +235,32 @@ internal static unsafe class CimDecoder
         // TODO: datetime and the remaining array types.
         _ => null,
     };
+
+    /// <summary>
+    /// MI_Datetime: a uint32 isTimestamp, then either a timestamp (year, month, day, hour, minute,
+    /// second, microseconds as uint32 and utc offset in minutes as int32) or an interval (days,
+    /// hours, minutes, seconds, microseconds). Returns a <see cref="DateTimeOffset"/> or a <see cref="TimeSpan"/>.
+    /// </summary>
+    private static object? ReadDateTime(in MI_Value value)
+    {
+        fixed (MI_Value* v = &value)
+        {
+            var words = (uint*)v;
+            if (words[0] == 1)
+            {
+                var utcMinutes = (int)words[8];
+                if (words[1] is < 1 or > 9999 || words[2] is < 1 or > 12 || words[3] is < 1 or > 31 || Math.Abs(utcMinutes) > 14 * 60)
+                {
+                    return null;
+                }
+
+                return new DateTimeOffset((int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], TimeSpan.FromMinutes(utcMinutes))
+                    .AddTicks(words[7] * 10L);
+            }
+
+            return new TimeSpan((int)words[1], (int)words[2], (int)words[3], (int)words[4]).Add(TimeSpan.FromTicks(words[5] * 10L));
+        }
+    }
 
     private static T[] ReadArray<T>(in MI_Value value) where T : unmanaged =>
         value.ArrayData == null ? [] : new ReadOnlySpan<T>(value.ArrayData, (int)value.ArraySize).ToArray();
