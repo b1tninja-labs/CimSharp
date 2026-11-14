@@ -84,6 +84,30 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>Adds a uint16 element (for example RequestStateChange's RequestedState).</summary>
+    public void AddUInt16(string name, ushort value)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.UInt16 = value;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.UInt16, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>Adds a boolean element (for example InitiateShutdown's Force).</summary>
+    public void AddBoolean(string name, bool value)
+    {
+        ThrowIfDisposed();
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.Boolean = value ? (byte)1 : (byte)0;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.Boolean, 0), $"AddElement {name}");
+        }
+    }
+
     /// <summary>Adds a reference element pointing at another instance (for example DestroySystem's AffectedSystem).</summary>
     public void AddReference(string name, MiInstance target)
     {
