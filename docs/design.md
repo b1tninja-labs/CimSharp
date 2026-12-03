@@ -27,6 +27,7 @@ So, apart from initialization, everything is called through function tables. Thi
    - Without Hyper-V rights the provider **hides** `Msvm_VirtualSystemManagementService` (an empty result, not access denied), while still returning the host's `Msvm_ComputerSystem`. Callers must check for this explicitly.
    - `samples/HyperVSpike`, published with NativeAOT and run elevated: DefineSystem 38 ms, ModifyResourceSettings 5 ms (memory 1024 → 2048 MB, read back), DestroySystem 4 ms plus 3 ms of job time. One throwaway VM, cleaned up.
    - Added for hyperward's VM listing: `MiInstance.AddUInt32Array` (`GetSummaryInformation`'s `RequestedInformation`), and decoding of reference and instance arrays into `CimInstance?[]` (its `SummaryInformation` output).
+   - `MiInstance.AddReferenceArray` (for `RemoveResourceSettings`'s `ResourceSettings`, an array of references). `MI_ReferenceA` is `{ MI_Instance** data; MI_Uint32 size; }` (mi.h line 900), the layout of `MI_StringA`; the array is added with `MiType.ReferenceArray` and copied by `AddElement`. Tested without Hyper-V against the real `mi.dll` (round trip through `Snapshot`). **Not verified:** that Hyper-V's provider accepts it, and what an instance built with only its key properties serializes to as an object path.
 3. **Generator:** read class definitions (`MI_SessionFT.GetClass`) and emit typed C# classes and Python bindings.
 4. **Async:** MI supports asynchronous operations with callbacks; map them to `Task` in C#.
 

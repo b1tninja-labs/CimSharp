@@ -120,6 +120,35 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds a reference-array element: an array of instances that each identify a target by its key
+    /// properties (for example RemoveResourceSettings's ResourceSettings, which is an array of
+    /// references to the settings to remove). The targets are copied into the parameter set by
+    /// AddElement, as <see cref="AddReference"/> does for one, so they may be disposed afterwards.
+    /// </summary>
+    public void AddReferenceArray(string name, IReadOnlyList<MiInstance> targets)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(targets);
+        var pointers = new nint[targets.Count];
+        for (var i = 0; i < targets.Count; i++)
+        {
+            ArgumentNullException.ThrowIfNull(targets[i]);
+            targets[i].ThrowIfDisposed();
+            pointers[i] = (nint)targets[i].Handle;
+        }
+
+        fixed (char* n = name)
+        fixed (nint* data = pointers)
+        {
+            // MI_ReferenceA is { MI_Instance** data; MI_Uint32 size; }, the same layout as MI_StringA.
+            MI_Value mv = default;
+            mv.ArrayData = data;
+            mv.ArraySize = (uint)pointers.Length;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.ReferenceArray, 0), $"AddElement {name}");
+        }
+    }
+
     /// <summary>Sets an existing string element (for example Msvm_VirtualSystemSettingData.ElementName).</summary>
     public void SetString(string name, string value)
     {

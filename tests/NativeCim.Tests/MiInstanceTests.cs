@@ -51,4 +51,41 @@ public class MiInstanceTests(ITestOutputHelper output)
 
         Assert.Equal(new uint[] { 0, 103 }, parameters.Snapshot()["RequestedInformation"]);
     }
+
+    [Fact]
+    public void AddReferenceArray_SnapshotRoundTrips_AndCopiesTargets()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var first = app.NewInstance("Msvm_StorageAllocationSettingData");
+        first.AddString("InstanceID", "Microsoft:vm\\disk-1");
+        var second = app.NewInstance("Msvm_StorageAllocationSettingData");
+        second.AddString("InstanceID", "Microsoft:vm\\disk-2");
+
+        parameters.AddReferenceArray("ResourceSettings", [first, second]);
+
+        // AddElement copies, so the targets can go away before the parameter set is read.
+        first.Dispose();
+        second.Dispose();
+
+        var items = Assert.IsType<CimInstance?[]>(parameters.Snapshot()["ResourceSettings"]);
+        Assert.Equal(2, items.Length);
+        Assert.Equal("Msvm_StorageAllocationSettingData", items[0]!.ClassName);
+        Assert.Equal("Microsoft:vm\\disk-1", items[0]!["InstanceID"]);
+        Assert.Equal("Microsoft:vm\\disk-2", items[1]!["InstanceID"]);
+    }
+
+    [Fact]
+    public void AddReferenceArray_Empty_AndBadTargets()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        parameters.AddReferenceArray("ResourceSettings", []);
+        Assert.Empty(Assert.IsType<CimInstance?[]>(parameters.Snapshot()["ResourceSettings"]));
+
+        var gone = app.NewInstance("Msvm_StorageAllocationSettingData");
+        gone.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parameters.AddReferenceArray("Other", [gone]));
+        Assert.Throws<ArgumentNullException>(() => parameters.AddReferenceArray("Other", [null!]));
+    }
 }
