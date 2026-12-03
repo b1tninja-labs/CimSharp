@@ -243,6 +243,34 @@ public unsafe struct MI_InstanceFT
 }
 
 /// <summary>
+/// MI_Datetime: a uint32 isTimestamp, then a union of a timestamp (year, month, day, hour, minute,
+/// second, microseconds, utc offset in minutes) and an interval (days, hours, minutes, seconds,
+/// microseconds). 36 bytes, 4-aligned, so an MI_DatetimeA is an array with a 36-byte stride.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct MI_Datetime
+{
+    /// <summary>1 for a timestamp, 0 for an interval.</summary>
+    public uint IsTimestamp;
+    /// <summary>Year, or interval days.</summary>
+    public uint W1;
+    /// <summary>Month, or interval hours.</summary>
+    public uint W2;
+    /// <summary>Day, or interval minutes.</summary>
+    public uint W3;
+    /// <summary>Hour, or interval seconds.</summary>
+    public uint W4;
+    /// <summary>Minute, or interval microseconds.</summary>
+    public uint W5;
+    /// <summary>Second (timestamp only).</summary>
+    public uint W6;
+    /// <summary>Microseconds (timestamp only).</summary>
+    public uint W7;
+    /// <summary>UTC offset in minutes, signed (timestamp only).</summary>
+    public int UtcMinutes;
+}
+
+/// <summary>
 /// union _MI_Value (line 1053). The largest member is MI_Datetime (about 36 bytes); 64 bytes leaves room.
 /// Array members are { T* data; MI_Uint32 size; }.
 /// </summary>
@@ -273,6 +301,8 @@ public unsafe struct MI_Value
     [FieldOffset(0)] public double Real64;
     /// <summary>MI_Char16.</summary>
     [FieldOffset(0)] public char Char16;
+    /// <summary>MI_Datetime (36 bytes).</summary>
+    [FieldOffset(0)] public MI_Datetime DateTime;
     /// <summary>MI_Char* (UTF-16).</summary>
     [FieldOffset(0)] public char* String;
     /// <summary>MI_Instance* (instance or reference).</summary>

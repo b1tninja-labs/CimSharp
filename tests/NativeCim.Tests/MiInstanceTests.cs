@@ -53,6 +53,54 @@ public class MiInstanceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AddUInt8Array_SnapshotRoundTrips_AndCopiesTheBuffer()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var buffer = new byte[] { 0, 1, 2, 254, 255 };
+        parameters.AddUInt8Array("KeyProtector", buffer);
+        Array.Clear(buffer);
+
+        Assert.Equal(new byte[] { 0, 1, 2, 254, 255 }, Assert.IsType<byte[]>(parameters.Snapshot()["KeyProtector"]));
+    }
+
+    [Fact]
+    public void AddUInt8Array_Large_AndEmpty()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var big = new byte[100_000];
+        new Random(1).NextBytes(big);
+        parameters.AddUInt8Array("Big", big);
+        parameters.AddUInt8Array("Empty", []);
+
+        var snapshot = parameters.Snapshot();
+        Assert.Equal(big, Assert.IsType<byte[]>(snapshot["Big"]));
+        Assert.Empty(Assert.IsType<byte[]>(snapshot["Empty"]));
+    }
+
+    [Fact]
+    public void SetUInt8Array_ReplacesAnExistingElement()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        parameters.AddUInt8Array("Data", [1, 2, 3]);
+        parameters.SetUInt8Array("Data", [9, 8]);
+
+        Assert.Equal(new byte[] { 9, 8 }, Assert.IsType<byte[]>(parameters.Snapshot()["Data"]));
+    }
+
+    [Fact]
+    public void UInt8Array_OnDisposedInstance_Throws()
+    {
+        using var app = MiApplication.Initialize();
+        var parameters = app.NewParameterSet();
+        parameters.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parameters.AddUInt8Array("X", [1]));
+        Assert.Throws<ObjectDisposedException>(() => parameters.SetUInt8Array("X", [1]));
+    }
+
+    [Fact]
     public void AddReferenceArray_SnapshotRoundTrips_AndCopiesTargets()
     {
         using var app = MiApplication.Initialize();

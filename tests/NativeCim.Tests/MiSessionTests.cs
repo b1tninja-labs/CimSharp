@@ -22,6 +22,32 @@ public class MiSessionTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void QueryInstances_RawSmbiosTables_DecodesUInt8ArrayProperty()
+    {
+        // MSSmBios_RawSMBiosTables.SMBiosData is a real, large uint8[] served by a read-only local
+        // provider. If the machine does not expose it to this user the test reports that and returns.
+        using var app = MiApplication.Initialize();
+        using var session = app.NewLocalSession();
+
+        IReadOnlyList<CimInstance> results;
+        try
+        {
+            results = session.QueryInstances("root/wmi", "SELECT * FROM MSSmBios_RawSMBiosTables");
+        }
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied or MiResult.InvalidNamespace or MiResult.NotFound or MiResult.InvalidClass)
+        {
+            output.WriteLine($"SMBIOS table class not accessible here: {ex.Message}");
+            return;
+        }
+
+        var tables = Assert.Single(results);
+        var data = Assert.IsType<byte[]>(tables["SMBiosData"]);
+        Assert.NotEmpty(data);
+        Assert.Equal(Convert.ToInt64(tables["Size"]), data.Length);
+        output.WriteLine($"SMBiosData: {data.Length} bytes");
+    }
+
+    [Fact]
     public void QueryInstances_BadClass_ThrowsMiException()
     {
         using var app = MiApplication.Initialize();

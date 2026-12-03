@@ -84,6 +84,40 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds a uint8-array element, for example Msvm_SecurityService.SetKeyProtector's KeyProtector
+    /// argument. The bytes are copied into the instance by AddElement, so the caller's buffer may
+    /// be reused or cleared afterwards. An empty span adds an empty array.
+    /// </summary>
+    public void AddUInt8Array(string name, ReadOnlySpan<byte> values)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(name);
+        fixed (char* n = name)
+        fixed (byte* data = values)
+        {
+            MI_Value mv = default;
+            mv.ArrayData = data;
+            mv.ArraySize = (uint)values.Length;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.UInt8Array, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>Sets an existing uint8-array element (the SetElement counterpart of <see cref="AddUInt8Array"/>).</summary>
+    public void SetUInt8Array(string name, ReadOnlySpan<byte> values)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(name);
+        fixed (char* n = name)
+        fixed (byte* data = values)
+        {
+            MI_Value mv = default;
+            mv.ArrayData = data;
+            mv.ArraySize = (uint)values.Length;
+            Check(Handle->Ft->SetElement(Handle, n, &mv, MiType.UInt8Array, 0), $"SetElement {name}");
+        }
+    }
+
     /// <summary>Adds a uint16 element (for example RequestStateChange's RequestedState).</summary>
     public void AddUInt16(string name, ushort value)
     {
@@ -236,7 +270,7 @@ internal static unsafe class CimDecoder
         return new CimInstance(MiInterop.ReadString(className) ?? string.Empty, properties);
     }
 
-    private static object? Decode(in MI_Value value, MiType type, int depth) => type switch
+    internal static object? Decode(in MI_Value value, MiType type, int depth = 0) => type switch
     {
         MiType.Boolean => value.Boolean != 0,
         MiType.UInt8 => value.UInt8,
@@ -255,13 +289,22 @@ internal static unsafe class CimDecoder
         // References and embedded instances (for example a method's Job output) become nested snapshots.
         MiType.Reference or MiType.Instance =>
             value.Instance == null || depth >= MaxDepth ? null : Snapshot(value.Instance, depth + 1),
+        MiType.BooleanArray => ReadBooleanArray(value),
+        MiType.UInt8Array => ReadArray<byte>(value),
+        MiType.SInt8Array => ReadArray<sbyte>(value),
         MiType.UInt16Array => ReadArray<ushort>(value),
+        MiType.SInt16Array => ReadArray<short>(value),
         MiType.UInt32Array => ReadArray<uint>(value),
+        MiType.SInt32Array => ReadArray<int>(value),
         MiType.UInt64Array => ReadArray<ulong>(value),
+        MiType.SInt64Array => ReadArray<long>(value),
+        MiType.Real32Array => ReadArray<float>(value),
+        MiType.Real64Array => ReadArray<double>(value),
+        MiType.Char16Array => ReadArray<char>(value),
+        MiType.DateTimeArray => ReadDateTimeArray(value),
         MiType.StringArray => ReadStringArray(value),
         // For example GetSummaryInformation's SummaryInformation output.
         MiType.ReferenceArray or MiType.InstanceArray => ReadInstanceArray(value, depth),
-        // TODO: datetime and the remaining array types.
         _ => null,
     };
 
@@ -274,29 +317,78 @@ internal static unsafe class CimDecoder
     {
         fixed (MI_Value* v = &value)
         {
-            var words = (uint*)v;
-            if (words[0] == 1)
-            {
-                var utcMinutes = (int)words[8];
-                if (words[1] is < 1 or > 9999 || words[2] is < 1 or > 12 || words[3] is < 1 or > 31 || Math.Abs(utcMinutes) > 14 * 60)
-                {
-                    return null;
-                }
-
-                return new DateTimeOffset((int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], TimeSpan.FromMinutes(utcMinutes))
-                    .AddTicks(words[7] * 10L);
-            }
-
-            return new TimeSpan((int)words[1], (int)words[2], (int)words[3], (int)words[4]).Add(TimeSpan.FromTicks(words[5] * 10L));
+            return ConvertDateTime((MI_Datetime*)v);
         }
     }
 
+    private static object? ConvertDateTime(MI_Datetime* d)
+    {
+        if (d->IsTimestamp == 1)
+        {
+            if (d->W1 is < 1 or > 9999 || d->W2 is < 1 or > 12 || d->W3 is < 1 or > 31 || Math.Abs(d->UtcMinutes) > 14 * 60)
+            {
+                return null;
+            }
+
+            try
+            {
+                return new DateTimeOffset((int)d->W1, (int)d->W2, (int)d->W3, (int)d->W4, (int)d->W5, (int)d->W6, TimeSpan.FromMinutes(d->UtcMinutes))
+                    .AddTicks(d->W7 * 10L);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            return new TimeSpan((int)d->W1, (int)d->W2, (int)d->W3, (int)d->W4).Add(TimeSpan.FromTicks(d->W5 * 10L));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    private static object?[] ReadDateTimeArray(in MI_Value value)
+    {
+        if (value.ArrayData == null || value.ArraySize > Array.MaxLength)
+        {
+            return [];
+        }
+
+        var data = (MI_Datetime*)value.ArrayData;
+        var items = new object?[value.ArraySize];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = ConvertDateTime(&data[i]);
+        }
+
+        return items;
+    }
+
+    private static bool[] ReadBooleanArray(in MI_Value value)
+    {
+        // MI_Boolean is one byte; any nonzero byte is true.
+        var bytes = ReadArray<byte>(value);
+        var items = new bool[bytes.Length];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = bytes[i] != 0;
+        }
+
+        return items;
+    }
+
     private static T[] ReadArray<T>(in MI_Value value) where T : unmanaged =>
-        value.ArrayData == null ? [] : new ReadOnlySpan<T>(value.ArrayData, (int)value.ArraySize).ToArray();
+        value.ArrayData == null || value.ArraySize > Array.MaxLength
+            ? []
+            : new ReadOnlySpan<T>(value.ArrayData, (int)value.ArraySize).ToArray();
 
     private static CimInstance?[] ReadInstanceArray(in MI_Value value, int depth)
     {
-        if (value.ArrayData == null || depth >= MaxDepth)
+        if (value.ArrayData == null || depth >= MaxDepth || value.ArraySize > Array.MaxLength)
         {
             return [];
         }
@@ -313,7 +405,7 @@ internal static unsafe class CimDecoder
 
     private static string?[] ReadStringArray(in MI_Value value)
     {
-        if (value.ArrayData == null)
+        if (value.ArrayData == null || value.ArraySize > Array.MaxLength)
         {
             return [];
         }
