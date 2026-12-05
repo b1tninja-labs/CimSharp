@@ -72,21 +72,50 @@ public sealed unsafe class MiSession : IDisposable
     /// </summary>
     public CimInstance Invoke(string namespaceName, MiInstance target, string methodName, MiInstance? parameters)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        target.ThrowIfDisposed();
+        return InvokeCore(namespaceName, null, target, methodName, parameters);
+    }
+
+    /// <summary>
+    /// Invokes a class (static) method synchronously, with no target instance, for example
+    /// MSFT_HgsGuardian.NewByGenerateCertificates in "root/Microsoft/Windows/Hgs" or
+    /// StdRegProv.GetStringValue in "root/default". Returns the output parameters
+    /// (ReturnValue plus any out parameters). The parameter set is only read: MI copies what it needs.
+    /// </summary>
+    /// <param name="namespaceName">The namespace that holds the class.</param>
+    /// <param name="className">The class that declares the static method.</param>
+    /// <param name="methodName">The method name.</param>
+    /// <param name="parameters">The in parameters (from <see cref="MiApplication.NewParameterSet"/>), or null for none.</param>
+    public CimInstance InvokeStatic(string namespaceName, string className, string methodName, MiInstance? parameters)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(className);
+        return InvokeCore(namespaceName, className, null, methodName, parameters);
+    }
+
+    private CimInstance InvokeCore(string namespaceName, string? className, MiInstance? target, string methodName, MiInstance? parameters)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(namespaceName);
+        ArgumentException.ThrowIfNullOrEmpty(methodName);
         ObjectDisposedException.ThrowIf(_handle == null, this);
+        parameters?.ThrowIfDisposed();
         var operation = (MI_Operation*)NativeMemory.AllocZeroed((nuint)sizeof(MI_Operation));
         try
         {
             fixed (char* ns = namespaceName)
+            fixed (char* cls = className)
             fixed (char* method = methodName)
             {
+                // MI_Session_Invoke takes the class name only when there is no target instance.
                 _handle->Ft->Invoke(
-                    _handle, 0, null, ns, null, method,
-                    target.Handle, parameters is null ? null : parameters.Handle,
+                    _handle, 0, null, ns, cls, method,
+                    target is null ? null : target.Handle, parameters is null ? null : parameters.Handle,
                     null, operation);
             }
 
             CimInstance? output = null;
-            Drain(operation, $"{methodName} in {namespaceName}", instance => output ??= CimDecoder.Snapshot((MI_Instance*)instance));
+            var what = className is null ? $"{methodName} in {namespaceName}" : $"{className}.{methodName} in {namespaceName}";
+            Drain(operation, what, instance => output ??= CimDecoder.Snapshot((MI_Instance*)instance));
             return output ?? throw new MiException(MiResult.Failed, $"{methodName} returned no output parameters");
         }
         finally

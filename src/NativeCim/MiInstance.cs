@@ -183,6 +183,69 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
+    /// <summary>Adds a uint32 element (for example StdRegProv.GetStringValue's hDefKey).</summary>
+    public void AddUInt32(string name, uint value)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(name);
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.UInt32 = value;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.UInt32, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>
+    /// Adds an embedded-instance element (MI_INSTANCE), for example MSFT_HgsKeyProtector.NewByGuardians's
+    /// Owner, an MSFT_HgsGuardian. This is for parameters whose CIM type is a real embedded object;
+    /// Hyper-V's string-typed EmbeddedInstance parameters still take <see cref="ToCimXml"/> text.
+    /// MI_Instance_AddElement deep-copies the value, so <paramref name="value"/> stays owned by the
+    /// caller and may be disposed afterwards; the copy is freed with this instance.
+    /// </summary>
+    public void AddInstance(string name, MiInstance value)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        value.ThrowIfDisposed();
+        fixed (char* n = name)
+        {
+            MI_Value mv = default;
+            mv.Instance = value.Handle;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.Instance, 0), $"AddElement {name}");
+        }
+    }
+
+    /// <summary>
+    /// Adds an embedded-instance array element (MI_INSTANCEA), for example MSFT_HgsKeyProtector.NewByGuardians's
+    /// Guardian[]. Ownership is the same as <see cref="AddInstance"/>: the elements are deep-copied,
+    /// so the caller keeps and disposes its own. An empty list adds an empty array; null elements are rejected.
+    /// </summary>
+    public void AddInstanceArray(string name, IReadOnlyList<MiInstance> values)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(values);
+        var pointers = new nint[values.Count];
+        for (var i = 0; i < values.Count; i++)
+        {
+            ArgumentNullException.ThrowIfNull(values[i]);
+            values[i].ThrowIfDisposed();
+            pointers[i] = (nint)values[i].Handle;
+        }
+
+        fixed (char* n = name)
+        fixed (nint* data = pointers)
+        {
+            // MI_InstanceA is { MI_Instance** data; MI_Uint32 size; }, the same layout as MI_ReferenceA.
+            MI_Value mv = default;
+            mv.ArrayData = data;
+            mv.ArraySize = (uint)pointers.Length;
+            Check(Handle->Ft->AddElement(Handle, n, &mv, MiType.InstanceArray, 0), $"AddElement {name}");
+        }
+    }
+
     /// <summary>Sets an existing string element (for example Msvm_VirtualSystemSettingData.ElementName).</summary>
     public void SetString(string name, string value)
     {
@@ -218,7 +281,7 @@ public sealed unsafe class MiInstance : IDisposable
         return application.SerializeInstance(Handle);
     }
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Handle == null, this);
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Handle == null, this);
 
     private static void Check(MiResult result, string what)
     {

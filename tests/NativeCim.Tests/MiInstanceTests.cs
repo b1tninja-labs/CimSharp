@@ -136,4 +136,91 @@ public class MiInstanceTests(ITestOutputHelper output)
         Assert.Throws<ObjectDisposedException>(() => parameters.AddReferenceArray("Other", [gone]));
         Assert.Throws<ArgumentNullException>(() => parameters.AddReferenceArray("Other", [null!]));
     }
+
+    private static MiInstance NewGuardian(MiApplication app, string name)
+    {
+        var guardian = app.NewInstance("MSFT_HgsGuardian");
+        guardian.AddString("Name", name);
+        return guardian;
+    }
+
+    [Fact]
+    public void AddInstance_SnapshotRoundTrips_AndCopiesTheValue()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var owner = NewGuardian(app, "Owner1");
+        parameters.AddInstance("Owner", owner);
+
+        // The element is a deep copy: changing and disposing the source must not affect it.
+        owner.SetString("Name", "changed");
+        owner.Dispose();
+
+        var nested = Assert.IsType<CimInstance>(parameters.Snapshot()["Owner"]);
+        Assert.Equal("MSFT_HgsGuardian", nested.ClassName);
+        Assert.Equal("Owner1", nested["Name"]);
+    }
+
+    [Fact]
+    public void AddInstanceArray_SnapshotRoundTrips_AndCopiesTheValues()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var first = NewGuardian(app, "G1");
+        var second = NewGuardian(app, "G2");
+        parameters.AddInstanceArray("Guardian", [first, second]);
+        first.Dispose();
+        second.Dispose();
+
+        var items = Assert.IsType<CimInstance?[]>(parameters.Snapshot()["Guardian"]);
+        Assert.Equal(2, items.Length);
+        Assert.Equal("G1", items[0]!["Name"]);
+        Assert.Equal("G2", items[1]!["Name"]);
+    }
+
+    [Fact]
+    public void AddInstanceArray_ParameterSetDisposalLeavesTheSourceUsable()
+    {
+        using var app = MiApplication.Initialize();
+        using var source = NewGuardian(app, "Keep");
+        var parameters = app.NewParameterSet();
+        parameters.AddInstance("Owner", source);
+        parameters.AddInstanceArray("Guardian", [source]);
+        parameters.Dispose();
+
+        Assert.Equal("Keep", source.Snapshot()["Name"]);
+    }
+
+    [Fact]
+    public void AddInstance_AndArray_RejectBadArguments()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        parameters.AddInstanceArray("Empty", []);
+        Assert.Empty(Assert.IsType<CimInstance?[]>(parameters.Snapshot()["Empty"]));
+
+        var gone = NewGuardian(app, "gone");
+        gone.Dispose();
+        Assert.Throws<ArgumentNullException>(() => parameters.AddInstance("Owner", null!));
+        Assert.Throws<ObjectDisposedException>(() => parameters.AddInstance("Owner", gone));
+        Assert.Throws<ArgumentNullException>(() => parameters.AddInstanceArray("G", null!));
+        Assert.Throws<ArgumentNullException>(() => parameters.AddInstanceArray("G", [null!]));
+        Assert.Throws<ObjectDisposedException>(() => parameters.AddInstanceArray("G", [gone]));
+
+        var disposed = app.NewParameterSet();
+        disposed.Dispose();
+        using var live = NewGuardian(app, "live");
+        Assert.Throws<ObjectDisposedException>(() => disposed.AddInstance("Owner", live));
+        Assert.Throws<ObjectDisposedException>(() => disposed.AddInstanceArray("G", [live]));
+    }
+
+    [Fact]
+    public void AddUInt32_SnapshotRoundTrips()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        parameters.AddUInt32("hDefKey", 0x80000002u);
+
+        Assert.Equal(0x80000002u, parameters.Snapshot()["hDefKey"]);
+    }
 }

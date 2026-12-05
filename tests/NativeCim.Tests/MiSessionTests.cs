@@ -86,4 +86,63 @@ public class MiSessionTests(ITestOutputHelper output)
             output.WriteLine($"{cs["ElementName"]}  name={cs["Name"]}  enabledState={cs["EnabledState"]}  caption={cs["Caption"]}");
         }
     }
+
+    [Fact]
+    public void InvokeStatic_StdRegProvGetStringValue_ReadsAProductName()
+    {
+        // A class (static) method with no target instance. StdRegProv.GetStringValue only reads the
+        // registry; HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion is readable by any user.
+        using var app = MiApplication.Initialize();
+        using var session = app.NewLocalSession();
+        using var parameters = app.NewParameterSet();
+        parameters.AddUInt32("hDefKey", 0x80000002u);
+        parameters.AddString("sSubKeyName", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        parameters.AddString("sValueName", "ProductName");
+
+        CimInstance result;
+        try
+        {
+            result = session.InvokeStatic("root/default", "StdRegProv", "GetStringValue", parameters);
+        }
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied or MiResult.InvalidNamespace or MiResult.NotFound or MiResult.InvalidClass)
+        {
+            output.WriteLine($"StdRegProv not accessible here: {ex.Message}");
+            return;
+        }
+
+        Assert.Equal(0u, result["ReturnValue"]);
+        var name = Assert.IsType<string>(result["sValue"]);
+        Assert.False(string.IsNullOrWhiteSpace(name));
+        output.WriteLine(name);
+    }
+
+    [Fact]
+    public void InvokeStatic_UnknownMethod_ThrowsMiException()
+    {
+        using var app = MiApplication.Initialize();
+        using var session = app.NewLocalSession();
+
+        Assert.Throws<MiException>(() => session.InvokeStatic("root/default", "StdRegProv", "NoSuchMethod_NativeCim", null));
+        Assert.Throws<MiException>(() => session.InvokeStatic("root/default", "NoSuchClass_NativeCim", "GetStringValue", null));
+    }
+
+    [Fact]
+    public void InvokeStatic_AndInvoke_ValidateArguments()
+    {
+        using var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
+        using var parameters = app.NewParameterSet();
+        var gone = app.NewParameterSet();
+        gone.Dispose();
+
+        Assert.Throws<ArgumentException>(() => session.InvokeStatic("root/default", "", "M", null));
+        Assert.Throws<ArgumentNullException>(() => session.InvokeStatic("root/default", null!, "M", null));
+        Assert.Throws<ArgumentException>(() => session.InvokeStatic("", "C", "M", null));
+        Assert.Throws<ArgumentException>(() => session.InvokeStatic("root/default", "C", "", null));
+        Assert.Throws<ObjectDisposedException>(() => session.InvokeStatic("root/default", "C", "M", gone));
+        Assert.Throws<ArgumentNullException>(() => session.Invoke("root/default", null!, "M", null));
+
+        session.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => session.InvokeStatic("root/default", "C", "M", parameters));
+    }
 }
