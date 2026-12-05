@@ -13,12 +13,19 @@ public sealed record CimInstance(string ClassName, IReadOnlyDictionary<string, o
 {
     /// <summary>Gets a property, or null if it is missing or null.</summary>
     public object? this[string name] => Properties.TryGetValue(name, out var value) ? value : null;
+
+    /// <summary>
+    /// Gets an embedded-instance (or reference) property as its own snapshot, or null if it is missing, null
+    /// or not an instance. For indications this reads TargetInstance and PreviousInstance.
+    /// </summary>
+    public CimInstance? GetInstance(string name) => this[name] as CimInstance;
 }
 
 /// <summary>Owns an MI_Session. Not thread-safe; use one session per thread.</summary>
 public sealed unsafe class MiSession : IDisposable
 {
     private MI_Session* _handle;
+    private readonly HashSet<MiSubscription> _subscriptions = [];
 
     internal MiSession(MI_Session* handle) => _handle = handle;
 
@@ -188,12 +195,69 @@ public sealed unsafe class MiSession : IDisposable
         NativeMemory.Free(operation);
     }
 
+    /// <summary>
+    /// Subscribes to indications with a WQL event query. Each indication is copied into a
+    /// <see cref="CimInstance"/> on the MI thread and handed to <paramref name="onIndication"/> on a
+    /// dedicated managed thread, one at a time and in order; the native pointer is never exposed. For
+    /// __InstanceModificationEvent-style indications use <see cref="CimInstance.GetInstance"/> to read
+    /// TargetInstance and PreviousInstance. Dispose the result to cancel; it waits for the provider's
+    /// final callback before freeing native state. Disposing the session disposes its subscriptions.
+    /// </summary>
+    /// <param name="namespaceName">For example "root/cimv2".</param>
+    /// <param name="queryDialect">The query language, "WQL".</param>
+    /// <param name="query">The event query. Never build this from untrusted input.</param>
+    /// <param name="onIndication">Runs on the subscription's thread. An exception it throws goes to <paramref name="onError"/> and the subscription continues.</param>
+    /// <param name="onError">Receives a <see cref="MiException"/> if the subscription ends with an error (not for a Dispose you asked for), and handler exceptions.</param>
+    /// <param name="options">Queue and shutdown limits; null for the defaults.</param>
+    public MiSubscription Subscribe(
+        string namespaceName,
+        string queryDialect,
+        string query,
+        Action<CimInstance> onIndication,
+        Action<Exception>? onError = null,
+        MiSubscribeOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(namespaceName);
+        ArgumentException.ThrowIfNullOrEmpty(queryDialect);
+        ArgumentException.ThrowIfNullOrEmpty(query);
+        ArgumentNullException.ThrowIfNull(onIndication);
+        ObjectDisposedException.ThrowIf(_handle == null, this);
+
+        var subscription = new MiSubscription(this);
+        subscription.Start(_handle, namespaceName, queryDialect, query, onIndication, onError, options ?? new MiSubscribeOptions());
+        lock (_subscriptions)
+        {
+            _subscriptions.Add(subscription);
+        }
+
+        return subscription;
+    }
+
+    internal void Forget(MiSubscription subscription)
+    {
+        lock (_subscriptions)
+        {
+            _subscriptions.Remove(subscription);
+        }
+    }
+
     /// <summary>Closes the session synchronously.</summary>
     public MiResult Close()
     {
         if (_handle == null)
         {
             return MiResult.Ok;
+        }
+
+        MiSubscription[] live;
+        lock (_subscriptions)
+        {
+            live = [.. _subscriptions];
+        }
+
+        foreach (var subscription in live)
+        {
+            subscription.Dispose();
         }
 
         var result = _handle->Ft->Close(_handle, null, null);

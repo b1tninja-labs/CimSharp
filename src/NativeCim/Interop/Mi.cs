@@ -165,6 +165,46 @@ public unsafe struct MI_SessionFT
 
     /// <summary>QueryInstances(session, flags, options, namespace, dialect, query, callbacks, operation)</summary>
     public delegate* unmanaged[Stdcall]<MI_Session*, uint, void*, char*, char*, char*, void*, MI_Operation*, void> QueryInstances;
+    /// <summary>AssociatorInstances. Not bound.</summary>
+    public nint AssociatorInstances;
+    /// <summary>ReferenceInstances. Not bound.</summary>
+    public nint ReferenceInstances;
+
+    /// <summary>
+    /// Subscribe(session, flags, options, namespace, queryDialect, query, deliveryOptions, callbacks, operation)
+    /// (mi.h line 6251).
+    /// </summary>
+    public delegate* unmanaged[Stdcall]<MI_Session*, uint, void*, char*, char*, char*, void*, MI_OperationCallbacks*, MI_Operation*, void> Subscribe;
+}
+
+/// <summary>
+/// struct _MI_OperationCallbacks (mi.h line 5575): the context pointer, four CIM-extension callbacks,
+/// then the result callbacks. Only <see cref="IndicationResult"/> is used.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct MI_OperationCallbacks
+{
+    /// <summary>User callback context, passed back to every callback.</summary>
+    public void* CallbackContext;
+    /// <summary>promptUser.</summary>
+    public nint PromptUser;
+    /// <summary>writeError.</summary>
+    public nint WriteError;
+    /// <summary>writeMessage.</summary>
+    public nint WriteMessage;
+    /// <summary>writeProgress.</summary>
+    public nint WriteProgress;
+    /// <summary>instanceResult.</summary>
+    public nint InstanceResult;
+    /// <summary>
+    /// indicationResult(operation, context, instance, bookmark, machineID, moreResults, resultCode,
+    /// errorString, errorDetails, resultAcknowledgement) (MI_OperationCallback_Indication, line 5523).
+    /// </summary>
+    public delegate* unmanaged[Stdcall]<MI_Operation*, void*, MI_Instance*, char*, char*, byte, MiResult, char*, MI_Instance*, delegate* unmanaged[Stdcall]<MI_Operation*, MiResult>, void> IndicationResult;
+    /// <summary>classResult.</summary>
+    public nint ClassResult;
+    /// <summary>streamedParameterResult.</summary>
+    public nint StreamedParameterResult;
 }
 
 /// <summary>struct _MI_Operation (line 6592).</summary>
@@ -185,8 +225,8 @@ public unsafe struct MI_OperationFT
 {
     /// <summary>Close(operation)</summary>
     public delegate* unmanaged[Stdcall]<MI_Operation*, MiResult> Close;
-    /// <summary>Cancel. Not bound.</summary>
-    public nint Cancel;
+    /// <summary>Cancel(operation, reason). Takes an MI_CancellationReason (0 = MI_REASON_NONE).</summary>
+    public delegate* unmanaged[Stdcall]<MI_Operation*, uint, MiResult> Cancel;
     /// <summary>GetSession. Not bound.</summary>
     public nint GetSession;
 
