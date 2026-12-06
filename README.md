@@ -35,20 +35,24 @@ CimSharp is not the only way to reach WMI from .NET without `System.Management`.
 | `tests/NativeCim.Tests` | xUnit tests. These call the real `Mi.dll` (read-only). |
 | `docs/design.md` | What has been verified against `mi.h`, and the plan. |
 | `docs/sources.md` | The specifications and references the code is checked against, and which of them primarysource serves. |
+| `docs/dotnet-practice.md` | The .NET build and review practice, with sources, and the decisions that are the owner's. |
+| `scripts/publish-aot-check.ps1` | The NativeAOT publish gate. |
 
 ## Building
 
-Needs Windows, the .NET 10 SDK and, for the NativeAOT sample, the Visual Studio C++ tools.
+Needs Windows, the .NET 10 SDK (`global.json` sets the floor) and, for the NativeAOT sample, the Visual Studio C++ tools
+("Desktop development with C++").
 
 ```bash
 git clone https://github.com/b1tninja-labs/CimSharp
 cd CimSharp
-dotnet build
-dotnet test
+dotnet build CimSharp.slnx
+dotnet format CimSharp.slnx --verify-no-changes
+dotnet test CimSharp.slnx
+powershell -File scripts/publish-aot-check.ps1
 ```
 
-The NativeAOT build looks for `vswhere.exe`, so put the Visual Studio Installer folder on the PATH first:
-
-```bash
-dotnet publish samples/MiSmoke -c Release -r win-x64
-```
+Warnings are errors and analysis runs at `AnalysisMode Recommended`; the public API is a baseline in
+`src/NativeCim/PublicAPI.*.txt`. The last command publishes `samples/MiSmoke` with NativeAOT (it puts the Visual Studio
+Installer folder, where `vswhere.exe` lives, on the PATH) and runs it. The tests call the real `Mi.dll`, read-only.
+`CONTRIBUTING.md` has the checklist for a change, `docs/dotnet-practice.md` the reasons for each build setting.
