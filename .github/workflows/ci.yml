@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out CimSharp
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore CimSharp.slnx
+
+      - name: Build (analyzers and the PublicAPI baseline are errors)
+        run: dotnet build CimSharp.slnx --no-restore
+
+      - name: Format
+        run: dotnet format CimSharp.slnx --verify-no-changes --no-restore
+
+      # These call the real Mi.dll read-only. A test that needs Hyper-V or an event subscription the runner user
+      # cannot have skips with its reason (Xunit.SkippableFact), so a skip is visible in the log.
+      - name: Test
+        run: dotnet test CimSharp.slnx --no-build
+
+      # NativeAOT finds the C++ linker through vswhere.exe; the script puts the Installer folder on PATH.
+      - name: Publish samples/MiSmoke with NativeAOT and run it
+        shell: pwsh
+        run: ./scripts/publish-aot-check.ps1
