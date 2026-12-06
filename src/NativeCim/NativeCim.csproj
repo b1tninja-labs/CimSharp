@@ -3,8 +3,15 @@
   <PropertyGroup>
     <RootNamespace>NativeCim</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- Not packable until the owner decides pkg.nuget (ROADMAP D5, D6): `dotnet pack` must not produce a package with a name nobody chose. -->
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <!-- The package id is CimSharp; the assembly and namespace stay NativeCim until the rename in ROADMAP D6 is done. -->
+    <PackageId>CimSharp</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Description>A typed, NativeAOT-compatible CIM/WMI client over the Windows Management Infrastructure (Mi.dll) API.</Description>
+    <PackageTags>cim;wmi;mi;management-infrastructure;nativeaot;hyper-v</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/b1tninja-labs/CimSharp</PackageProjectUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The LibraryImport source generator emits the public Mi.ApplicationInitializeV1 stub without a nullable context (RS0041). The stub is generated, so it cannot be annotated. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
@@ -14,6 +21,11 @@
     <!-- Every call into Mi.dll is a function-pointer call with blittable arguments, so the runtime marshaller is never needed; this makes a stray non-blittable signature a build error (CA1420) instead of a runtime failure under NativeAOT. -->
     <AssemblyAttribute Include="System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute" />
     <InternalsVisibleTo Include="NativeCim.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
