@@ -1,0 +1,26 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,targets,slnx,json,yml,yaml}]
+indent_size = 2
+
+[*.cs]
+dotnet_public_api_analyzer.require_api_files = true
+
+# Interop/ mirrors mi.h: the C names (MI_Session, MI_Uint8 ...) are the contract, so the naming rules do not apply there.
+[src/NativeCim/Interop/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1720.severity = none
+dotnet_diagnostic.CA1711.severity = none
+
+# Tests: the method names are the ROADMAP's named tests (Class_Does_Something), and test data is built inline.
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1305.severity = none
