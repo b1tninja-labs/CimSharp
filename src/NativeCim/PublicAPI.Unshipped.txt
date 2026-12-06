@@ -1,0 +1,244 @@
+#nullable enable
+NativeCim.CimInstance
+NativeCim.CimInstance.<Clone>$() -> NativeCim.CimInstance!
+NativeCim.CimInstance.CimInstance(string! ClassName, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! Properties) -> void
+NativeCim.CimInstance.ClassName.get -> string!
+NativeCim.CimInstance.ClassName.init -> void
+NativeCim.CimInstance.Deconstruct(out string! ClassName, out System.Collections.Generic.IReadOnlyDictionary<string!, object?>! Properties) -> void
+NativeCim.CimInstance.Equals(NativeCim.CimInstance? other) -> bool
+NativeCim.CimInstance.GetInstance(string! name) -> NativeCim.CimInstance?
+NativeCim.CimInstance.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+NativeCim.CimInstance.Properties.init -> void
+NativeCim.CimInstance.this[string! name].get -> object?
+NativeCim.Interop.MI_Application
+NativeCim.Interop.MI_Application.Ft -> NativeCim.Interop.MI_ApplicationFT*
+NativeCim.Interop.MI_Application.MI_Application() -> void
+NativeCim.Interop.MI_Application.Reserved1 -> ulong
+NativeCim.Interop.MI_Application.Reserved2 -> nint
+NativeCim.Interop.MI_ApplicationFT
+NativeCim.Interop.MI_ApplicationFT.Close -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Application*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_ApplicationFT.MI_ApplicationFT() -> void
+NativeCim.Interop.MI_ApplicationFT.NewDestinationOptions -> nint
+NativeCim.Interop.MI_ApplicationFT.NewHostedProvider -> nint
+NativeCim.Interop.MI_ApplicationFT.NewInstance -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Application*, char*, void*, NativeCim.Interop.MI_Instance**, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_ApplicationFT.NewOperationOptions -> nint
+NativeCim.Interop.MI_ApplicationFT.NewSerializer -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Application*, uint, char*, NativeCim.Interop.MI_Serializer*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_ApplicationFT.NewSession -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Application*, char*, char*, void*, void*, NativeCim.Interop.MI_Instance**, NativeCim.Interop.MI_Session*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_ApplicationFT.NewSubscriptionDeliveryOptions -> nint
+NativeCim.Interop.MI_ClientFT_V1
+NativeCim.Interop.MI_ClientFT_V1.ApplicationFT -> nint
+NativeCim.Interop.MI_ClientFT_V1.HostedProviderFT -> nint
+NativeCim.Interop.MI_ClientFT_V1.MI_ClientFT_V1() -> void
+NativeCim.Interop.MI_ClientFT_V1.OperationFT -> nint
+NativeCim.Interop.MI_ClientFT_V1.SerializerFT -> NativeCim.Interop.MI_SerializerFT*
+NativeCim.Interop.MI_ClientFT_V1.SessionFT -> nint
+NativeCim.Interop.MI_Datetime
+NativeCim.Interop.MI_Datetime.IsTimestamp -> uint
+NativeCim.Interop.MI_Datetime.MI_Datetime() -> void
+NativeCim.Interop.MI_Datetime.UtcMinutes -> int
+NativeCim.Interop.MI_Datetime.W1 -> uint
+NativeCim.Interop.MI_Datetime.W2 -> uint
+NativeCim.Interop.MI_Datetime.W3 -> uint
+NativeCim.Interop.MI_Datetime.W4 -> uint
+NativeCim.Interop.MI_Datetime.W5 -> uint
+NativeCim.Interop.MI_Datetime.W6 -> uint
+NativeCim.Interop.MI_Datetime.W7 -> uint
+NativeCim.Interop.MI_Instance
+NativeCim.Interop.MI_Instance.ClassDecl -> void*
+NativeCim.Interop.MI_Instance.Ft -> NativeCim.Interop.MI_InstanceFT*
+NativeCim.Interop.MI_Instance.MI_Instance() -> void
+NativeCim.Interop.MI_Instance.NameSpace -> char*
+NativeCim.Interop.MI_Instance.Reserved0 -> nint
+NativeCim.Interop.MI_Instance.Reserved1 -> nint
+NativeCim.Interop.MI_Instance.Reserved2 -> nint
+NativeCim.Interop.MI_Instance.Reserved3 -> nint
+NativeCim.Interop.MI_Instance.ServerName -> char*
+NativeCim.Interop.MI_InstanceFT
+NativeCim.Interop.MI_InstanceFT.AddElement -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, char*, NativeCim.Interop.MI_Value*, NativeCim.Interop.MiType, uint, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.Clone -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, NativeCim.Interop.MI_Instance**, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.Delete -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.Destruct -> nint
+NativeCim.Interop.MI_InstanceFT.GetClassName -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, char**, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.GetElement -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, char*, NativeCim.Interop.MI_Value*, NativeCim.Interop.MiType*, uint*, uint*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.GetElementAt -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, uint, char**, NativeCim.Interop.MI_Value*, NativeCim.Interop.MiType*, uint*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.GetElementCount -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, uint*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.GetNameSpace -> nint
+NativeCim.Interop.MI_InstanceFT.IsA -> nint
+NativeCim.Interop.MI_InstanceFT.MI_InstanceFT() -> void
+NativeCim.Interop.MI_InstanceFT.SetElement -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Instance*, char*, NativeCim.Interop.MI_Value*, NativeCim.Interop.MiType, uint, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_InstanceFT.SetElementAt -> nint
+NativeCim.Interop.MI_InstanceFT.SetNameSpace -> nint
+NativeCim.Interop.MI_Operation
+NativeCim.Interop.MI_Operation.Ft -> NativeCim.Interop.MI_OperationFT*
+NativeCim.Interop.MI_Operation.MI_Operation() -> void
+NativeCim.Interop.MI_Operation.Reserved1 -> ulong
+NativeCim.Interop.MI_Operation.Reserved2 -> nint
+NativeCim.Interop.MI_OperationCallbacks
+NativeCim.Interop.MI_OperationCallbacks.CallbackContext -> void*
+NativeCim.Interop.MI_OperationCallbacks.ClassResult -> nint
+NativeCim.Interop.MI_OperationCallbacks.IndicationResult -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Operation*, void*, NativeCim.Interop.MI_Instance*, char*, char*, byte, NativeCim.Interop.MiResult, char*, NativeCim.Interop.MI_Instance*, delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Operation*, NativeCim.Interop.MiResult>, void>
+NativeCim.Interop.MI_OperationCallbacks.InstanceResult -> nint
+NativeCim.Interop.MI_OperationCallbacks.MI_OperationCallbacks() -> void
+NativeCim.Interop.MI_OperationCallbacks.PromptUser -> nint
+NativeCim.Interop.MI_OperationCallbacks.StreamedParameterResult -> nint
+NativeCim.Interop.MI_OperationCallbacks.WriteError -> nint
+NativeCim.Interop.MI_OperationCallbacks.WriteMessage -> nint
+NativeCim.Interop.MI_OperationCallbacks.WriteProgress -> nint
+NativeCim.Interop.MI_OperationFT
+NativeCim.Interop.MI_OperationFT.Cancel -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Operation*, uint, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_OperationFT.Close -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Operation*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_OperationFT.GetInstance -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Operation*, NativeCim.Interop.MI_Instance**, byte*, NativeCim.Interop.MiResult*, char**, NativeCim.Interop.MI_Instance**, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_OperationFT.GetSession -> nint
+NativeCim.Interop.MI_OperationFT.MI_OperationFT() -> void
+NativeCim.Interop.MI_Serializer
+NativeCim.Interop.MI_Serializer.MI_Serializer() -> void
+NativeCim.Interop.MI_Serializer.Reserved1 -> ulong
+NativeCim.Interop.MI_Serializer.Reserved2 -> nint
+NativeCim.Interop.MI_SerializerFT
+NativeCim.Interop.MI_SerializerFT.Close -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Serializer*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_SerializerFT.MI_SerializerFT() -> void
+NativeCim.Interop.MI_SerializerFT.SerializeClass -> nint
+NativeCim.Interop.MI_SerializerFT.SerializeInstance -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Serializer*, uint, NativeCim.Interop.MI_Instance*, byte*, uint, uint*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_Session
+NativeCim.Interop.MI_Session.Ft -> NativeCim.Interop.MI_SessionFT*
+NativeCim.Interop.MI_Session.MI_Session() -> void
+NativeCim.Interop.MI_Session.Reserved1 -> ulong
+NativeCim.Interop.MI_Session.Reserved2 -> nint
+NativeCim.Interop.MI_SessionFT
+NativeCim.Interop.MI_SessionFT.AssociatorInstances -> nint
+NativeCim.Interop.MI_SessionFT.Close -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Session*, void*, void*, NativeCim.Interop.MiResult>
+NativeCim.Interop.MI_SessionFT.CreateInstance -> nint
+NativeCim.Interop.MI_SessionFT.DeleteInstance -> nint
+NativeCim.Interop.MI_SessionFT.EnumerateInstances -> nint
+NativeCim.Interop.MI_SessionFT.GetApplication -> nint
+NativeCim.Interop.MI_SessionFT.GetInstance -> nint
+NativeCim.Interop.MI_SessionFT.Invoke -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Session*, uint, void*, char*, char*, char*, NativeCim.Interop.MI_Instance*, NativeCim.Interop.MI_Instance*, void*, NativeCim.Interop.MI_Operation*, void>
+NativeCim.Interop.MI_SessionFT.MI_SessionFT() -> void
+NativeCim.Interop.MI_SessionFT.ModifyInstance -> nint
+NativeCim.Interop.MI_SessionFT.QueryInstances -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Session*, uint, void*, char*, char*, char*, void*, NativeCim.Interop.MI_Operation*, void>
+NativeCim.Interop.MI_SessionFT.ReferenceInstances -> nint
+NativeCim.Interop.MI_SessionFT.Subscribe -> delegate* unmanaged[Stdcall]<NativeCim.Interop.MI_Session*, uint, void*, char*, char*, char*, void*, NativeCim.Interop.MI_OperationCallbacks*, NativeCim.Interop.MI_Operation*, void>
+NativeCim.Interop.MI_Value
+NativeCim.Interop.MI_Value.ArrayData -> void*
+NativeCim.Interop.MI_Value.ArraySize -> uint
+NativeCim.Interop.MI_Value.Boolean -> byte
+NativeCim.Interop.MI_Value.Char16 -> char
+NativeCim.Interop.MI_Value.DateTime -> NativeCim.Interop.MI_Datetime
+NativeCim.Interop.MI_Value.Instance -> NativeCim.Interop.MI_Instance*
+NativeCim.Interop.MI_Value.MI_Value() -> void
+NativeCim.Interop.MI_Value.Real32 -> float
+NativeCim.Interop.MI_Value.Real64 -> double
+NativeCim.Interop.MI_Value.SInt16 -> short
+NativeCim.Interop.MI_Value.SInt32 -> int
+NativeCim.Interop.MI_Value.SInt64 -> long
+NativeCim.Interop.MI_Value.SInt8 -> sbyte
+NativeCim.Interop.MI_Value.String -> char*
+NativeCim.Interop.MI_Value.UInt16 -> ushort
+NativeCim.Interop.MI_Value.UInt32 -> uint
+NativeCim.Interop.MI_Value.UInt64 -> ulong
+NativeCim.Interop.MI_Value.UInt8 -> byte
+NativeCim.Interop.MiFlags
+NativeCim.Interop.MiFlags.Null = 536870912 -> NativeCim.Interop.MiFlags
+NativeCim.Interop.MiNative
+NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.AccessDenied = 2 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.Failed = 1 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidClass = 5 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidNamespace = 3 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidParameter = 4 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidQuery = 15 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.NoSuchProperty = 12 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.NotFound = 6 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.NotSupported = 7 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.Ok = 0 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Boolean = 0 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.BooleanArray = 16 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Char16 = 11 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Char16Array = 27 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.DateTime = 12 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.DateTimeArray = 28 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Instance = 15 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.InstanceArray = 31 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Real32 = 9 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Real32Array = 25 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Real64 = 10 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Real64Array = 26 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.Reference = 14 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.ReferenceArray = 30 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt16 = 4 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt16Array = 20 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt32 = 6 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt32Array = 22 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt64 = 8 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt64Array = 24 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt8 = 2 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.SInt8Array = 18 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.String = 13 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.StringArray = 29 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt16 = 3 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt16Array = 19 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt32 = 5 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt32Array = 21 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt64 = 7 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt64Array = 23 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt8 = 1 -> NativeCim.Interop.MiType
+NativeCim.Interop.MiType.UInt8Array = 17 -> NativeCim.Interop.MiType
+NativeCim.MiApplication
+NativeCim.MiApplication.Close() -> NativeCim.Interop.MiResult
+NativeCim.MiApplication.Dispose() -> void
+NativeCim.MiApplication.IsOpen.get -> bool
+NativeCim.MiApplication.NewInstance(string! className) -> NativeCim.MiInstance!
+NativeCim.MiApplication.NewLocalSession() -> NativeCim.MiSession!
+NativeCim.MiApplication.NewParameterSet() -> NativeCim.MiInstance!
+NativeCim.MiException
+NativeCim.MiException.MiException(NativeCim.Interop.MiResult result, string! message) -> void
+NativeCim.MiException.Result.get -> NativeCim.Interop.MiResult
+NativeCim.MiInstance
+NativeCim.MiInstance.AddBoolean(string! name, bool value) -> void
+NativeCim.MiInstance.AddInstance(string! name, NativeCim.MiInstance! value) -> void
+NativeCim.MiInstance.AddInstanceArray(string! name, System.Collections.Generic.IReadOnlyList<NativeCim.MiInstance!>! values) -> void
+NativeCim.MiInstance.AddReference(string! name, NativeCim.MiInstance! target) -> void
+NativeCim.MiInstance.AddReferenceArray(string! name, System.Collections.Generic.IReadOnlyList<NativeCim.MiInstance!>! targets) -> void
+NativeCim.MiInstance.AddString(string! name, string! value) -> void
+NativeCim.MiInstance.AddStringArray(string! name, System.Collections.Generic.IReadOnlyList<string!>! values) -> void
+NativeCim.MiInstance.AddUInt16(string! name, ushort value) -> void
+NativeCim.MiInstance.AddUInt32(string! name, uint value) -> void
+NativeCim.MiInstance.AddUInt32Array(string! name, System.Collections.Generic.IReadOnlyList<uint>! values) -> void
+NativeCim.MiInstance.AddUInt8Array(string! name, System.ReadOnlySpan<byte> values) -> void
+NativeCim.MiInstance.Dispose() -> void
+NativeCim.MiInstance.SetString(string! name, string! value) -> void
+NativeCim.MiInstance.SetUInt64(string! name, ulong value) -> void
+NativeCim.MiInstance.SetUInt8Array(string! name, System.ReadOnlySpan<byte> values) -> void
+NativeCim.MiInstance.Snapshot() -> NativeCim.CimInstance!
+NativeCim.MiInstance.ToCimXml(NativeCim.MiApplication! application) -> string!
+NativeCim.MiSession
+NativeCim.MiSession.Close() -> NativeCim.Interop.MiResult
+NativeCim.MiSession.Dispose() -> void
+NativeCim.MiSession.Invoke(string! namespaceName, NativeCim.MiInstance! target, string! methodName, NativeCim.MiInstance? parameters) -> NativeCim.CimInstance!
+NativeCim.MiSession.InvokeStatic(string! namespaceName, string! className, string! methodName, NativeCim.MiInstance? parameters) -> NativeCim.CimInstance!
+NativeCim.MiSession.QueryInstances(string! namespaceName, string! wql) -> System.Collections.Generic.IReadOnlyList<NativeCim.CimInstance!>!
+NativeCim.MiSession.QueryOwned(string! namespaceName, string! wql) -> System.Collections.Generic.IReadOnlyList<NativeCim.MiInstance!>!
+NativeCim.MiSession.Subscribe(string! namespaceName, string! queryDialect, string! query, System.Action<NativeCim.CimInstance!>! onIndication, System.Action<System.Exception!>? onError = null, NativeCim.MiSubscribeOptions? options = null) -> NativeCim.MiSubscription!
+NativeCim.MiSubscribeOptions
+NativeCim.MiSubscribeOptions.CancelTimeout.get -> System.TimeSpan
+NativeCim.MiSubscribeOptions.CancelTimeout.init -> void
+NativeCim.MiSubscribeOptions.MiSubscribeOptions() -> void
+NativeCim.MiSubscribeOptions.QueueCapacity.get -> int
+NativeCim.MiSubscribeOptions.QueueCapacity.init -> void
+NativeCim.MiSubscription
+NativeCim.MiSubscription.Completed.get -> System.Threading.Tasks.Task<NativeCim.Interop.MiResult>!
+NativeCim.MiSubscription.DeliveredCount.get -> long
+NativeCim.MiSubscription.Dispose() -> void
+NativeCim.MiSubscription.DroppedCount.get -> long
+NativeCim.MiSubscription.HandlerFaultCount.get -> long
+NativeCim.MiSubscription.Leaked.get -> bool
+override NativeCim.CimInstance.Equals(object? obj) -> bool
+override NativeCim.CimInstance.GetHashCode() -> int
+override NativeCim.CimInstance.ToString() -> string!
+static NativeCim.CimInstance.operator !=(NativeCim.CimInstance? left, NativeCim.CimInstance? right) -> bool
+static NativeCim.CimInstance.operator ==(NativeCim.CimInstance? left, NativeCim.CimInstance? right) -> bool
+static NativeCim.Interop.MiNative.ApplicationInitializeV1(uint flags, string? applicationId, NativeCim.Interop.MI_Instance** extendedError, NativeCim.Interop.MI_Application* application) -> NativeCim.Interop.MiResult
+static NativeCim.Interop.MiNative.ClientFT.get -> NativeCim.Interop.MI_ClientFT_V1*
+static NativeCim.MiApplication.Initialize(string? applicationId = null) -> NativeCim.MiApplication!
+~static NativeCim.Interop.MiNative.ApplicationInitializeV1(uint flags, string applicationId, NativeCim.Interop.MI_Instance** extendedError, NativeCim.Interop.MI_Application* application) -> NativeCim.Interop.MiResult
