@@ -31,6 +31,11 @@ public class MiResultTests(ITestOutputHelper output)
             Assert.Equal($"x (MI_Result {value} {name})", ex.Message);
             Assert.Null(ex.ExtendedError);
         }
+
+        // The other half of the row: the instance MI returns with a failure is on the exception, on each path.
+        QueryFailure_CarriesTheExtendedErrorFromMiDll();
+        InvokeFailure_CarriesTheExtendedErrorFromMiDll();
+        SubscribeFailure_CarriesTheExtendedErrorFromMiDll();
     }
 
     [Fact]

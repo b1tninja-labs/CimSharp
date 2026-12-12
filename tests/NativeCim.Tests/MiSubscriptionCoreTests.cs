@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using NativeCim.Interop;
 using Xunit;
 
@@ -21,6 +23,14 @@ public class MiSubscriptionCoreTests
         made = new SubscriptionCore(handler, onError, capacity, timeout ?? TimeSpan.FromSeconds(10),
             cancel ?? (() => made!.Complete(MiResult.Ok, null)), release ?? (() => { }));
         return made;
+    }
+
+    // For calls that a regression would block for ever: the test then fails by assertion instead of hanging.
+    private static bool ReturnsWithin(Action action, TimeSpan limit)
+    {
+        var thread = new Thread(() => action()) { IsBackground = true };
+        thread.Start();
+        return thread.Join(limit);
     }
 
     [Fact]
@@ -101,8 +111,15 @@ public class MiSubscriptionCoreTests
         var gate = new ManualResetEventSlim();
         var started = new ManualResetEventSlim();
         var seen = new List<int>();
+        var threads = new HashSet<(int Id, string? Name, bool Pool)>();
         using var core = Make(i =>
         {
+            lock (seen)
+            {
+                var current = Thread.CurrentThread;
+                threads.Add((current.ManagedThreadId, current.Name, current.IsThreadPoolThread));
+            }
+
             started.Set();
             gate.Wait();
             lock (seen)
@@ -111,18 +128,21 @@ public class MiSubscriptionCoreTests
             }
         }, capacity: 4);
 
-        core.Deliver(Item(0));
-        Assert.True(started.Wait(5000)); // item 0 is in the handler; the queue is now empty
-
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            for (var i = 1; i <= 10; i++)
-            {
-                core.Deliver(Item(i));
-            }
+            // Deliver runs on the MI thread, faked here, so that a Deliver that blocks cannot hang the test.
+            Assert.True(ReturnsWithin(() => core.Deliver(Item(0)), TimeSpan.FromSeconds(5)), "Deliver must not wait for the handler");
+            Assert.True(started.Wait(5000)); // item 0 is in the handler; the queue is now empty
 
-            Assert.True(sw.ElapsedMilliseconds < 1000, "Deliver must not wait for the handler");
+            var delivered = ReturnsWithin(() =>
+            {
+                for (var i = 1; i <= 10; i++)
+                {
+                    core.Deliver(Item(i));
+                }
+            }, TimeSpan.FromSeconds(5));
+
+            Assert.True(delivered, "Deliver must not wait for the handler");
             Assert.Equal(6, core.DroppedCount); // capacity 4: items 1-4 queued, 5-10 dropped
         }
         finally
@@ -134,6 +154,9 @@ public class MiSubscriptionCoreTests
         lock (seen)
         {
             Assert.Equal([0, 1, 2, 3, 4], seen);
+            var thread = Assert.Single(threads); // one dedicated thread, not the pool
+            Assert.Equal("NativeCim.MiSubscription", thread.Name);
+            Assert.False(thread.Pool);
         }
     }
 
@@ -149,7 +172,7 @@ public class MiSubscriptionCoreTests
         // The fake MI thread keeps delivering until it sees the cancel, then sends the final callback late.
         var native = new Thread(() =>
         {
-            cancelled.Wait();
+            cancelled.Wait(5000); // bounded: a Dispose that never cancels must fail the test, not hang it
             Thread.Sleep(200);
             core.Deliver(Item(1));
             Log("final");
@@ -162,6 +185,45 @@ public class MiSubscriptionCoreTests
 
         Assert.Equal(["cancel", "final", "release"], log);
         Assert.False(core.Leaked);
+
+        // From inside a handler Dispose must not wait for its own thread.
+        SubscriptionCore? inner = null;
+        var returned = new ManualResetEventSlim();
+        inner = Make(_ =>
+        {
+            inner!.Dispose();
+            returned.Set();
+        });
+        inner.Deliver(Item(1));
+        Assert.True(returned.Wait(5000), "Dispose called from the handler deadlocked");
+
+        AssertDisposeReleasesTheNativeContext();
+    }
+
+    // The fake above shows the order; this shows that a real subscription's three native things are given back.
+    private static unsafe void AssertDisposeReleasesTheNativeContext()
+    {
+        // No "using": a session with an unclosed operation never closes, and neither would the application.
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
+        var subscription = session.Subscribe("root/cimv2", "WQL",
+            "SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'", _ => { });
+        object Field(string name) =>
+            typeof(MiSubscription).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(subscription)!;
+        bool IsNull(string name) => Pointer.Unbox(Field(name)) == null;
+
+        Assert.False(IsNull("_operation"));
+        Assert.False(IsNull("_callbacks"));
+        Assert.True(((GCHandle)Field("_context")).IsAllocated);
+
+        subscription.Dispose();
+
+        Assert.False(subscription.Leaked);
+        Assert.True(IsNull("_operation"), "the operation struct was not freed");
+        Assert.True(IsNull("_callbacks"), "the callbacks struct was not freed");
+        Assert.False(((GCHandle)Field("_context")).IsAllocated, "the GCHandle was not freed");
+        Assert.True(ReturnsWithin(session.Dispose, TimeSpan.FromSeconds(15)), "the operation was not closed: MI_Session_Close never returned");
+        app.Dispose();
     }
 
     [Fact]
@@ -213,7 +275,13 @@ public class MiSubscriptionCoreTests
     {
         var released = false;
         var core = Make(_ => { }, cancel: () => { }, release: () => released = true, timeout: TimeSpan.FromMilliseconds(100));
-        core.Dispose();
+        var returned = ReturnsWithin(core.Dispose, TimeSpan.FromSeconds(10));
+        if (!returned)
+        {
+            core.Complete(MiResult.Ok, null); // unblock the waiting Dispose, then fail
+        }
+
+        Assert.True(returned, "Dispose must give up after CancelTimeout");
         Assert.True(core.Leaked);
         Assert.False(released);
     }
@@ -304,13 +372,37 @@ public class MiSubscriptionCoreTests
     }
 
     [Fact]
-    public void FinalErrorCausedByOurOwnCancel_IsNotReported()
+    public async Task FinalErrorCausedByOurOwnCancel_IsNotReported()
     {
         var errors = new List<Exception>();
         SubscriptionCore? core = null;
         core = Make(_ => { }, errors.Add, cancel: () => core!.Complete(MiResult.Failed, "cancelled"));
         core.Dispose();
         Assert.Empty(errors);
+
+        // By contrast: a handler exception is reported and the subscription goes on, and a final error that
+        // we did not cause is reported as MiException and completes Completed.
+        var reported = new List<Exception>();
+        var next = new ManualResetEventSlim();
+        using var other = Make(i =>
+        {
+            if ((int)i["N"]! == 1)
+            {
+                throw new InvalidOperationException("boom");
+            }
+
+            next.Set();
+        }, reported.Add);
+        other.Deliver(Item(1));
+        other.Deliver(Item(2));
+        Assert.True(next.Wait(5000), "the subscription did not continue after a handler exception");
+        other.Complete(MiResult.AccessDenied, "denied");
+
+        Assert.Equal(MiResult.AccessDenied, await other.Completed.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Collection(
+            reported,
+            e => Assert.IsType<InvalidOperationException>(e),
+            e => Assert.Equal(MiResult.AccessDenied, Assert.IsType<MiException>(e).Result));
     }
 
     [Fact]

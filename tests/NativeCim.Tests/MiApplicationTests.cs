@@ -47,6 +47,10 @@ public class MiApplicationTests
         Assert.Equal(MiResult.Ok, app.Close());
         Assert.Equal(1, s_closeCalls);
         Assert.False(app.IsOpen);
+
+        // Closing again is Ok and calls nothing.
+        Assert.Equal(MiResult.Ok, app.Close());
+        Assert.Equal(1, s_closeCalls);
     }
 
     [Fact]
