@@ -23,22 +23,12 @@ public class MiSubscribeTests(ITestOutputHelper output)
         using var app = MiApplication.Initialize("nativecim/tests/0.0.1");
         using var session = app.NewLocalSession();
 
-        var failures = new List<string>();
+        var denied = new List<string>();
         foreach (var query in Queries)
         {
             var got = new System.Collections.Concurrent.ConcurrentQueue<CimInstance>();
             var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
-            MiSubscription subscription;
-            try
-            {
-                subscription = session.Subscribe("root/cimv2", "WQL", query, got.Enqueue, errors.Enqueue);
-            }
-            catch (MiException ex)
-            {
-                failures.Add($"{query}: {ex.Message}");
-                continue;
-            }
-
+            var subscription = session.Subscribe("root/cimv2", "WQL", query, got.Enqueue, errors.Enqueue);
             using (subscription)
             {
                 // WITHIN 1 is polled, so the process must outlive a poll: cmd runs a ~3 second ping, then exits.
@@ -57,7 +47,10 @@ public class MiSubscribeTests(ITestOutputHelper output)
 
                 if (hit is null)
                 {
-                    failures.Add($"{query}: no indication ({(errors.TryPeek(out var e) ? e.Message : "no error")})");
+                    // Only a denial is a reason to try the next query or skip. Silence or any other error is a failure.
+                    var reason = errors.TryPeek(out var e) ? e.Message : "no error";
+                    Assert.True(e is MiException { Result: MiResult.AccessDenied }, $"{query}: no indication ({reason})");
+                    denied.Add($"{query}: {reason}");
                     continue;
                 }
 
@@ -82,7 +75,7 @@ public class MiSubscribeTests(ITestOutputHelper output)
             return;
         }
 
-        Skip.If(true, "No event subscription was usable by this user on this machine: " + string.Join(" | ", failures));
+        Skip.If(true, "No event subscription was usable by this user on this machine: " + string.Join(" | ", denied));
     }
 
     [SkippableFact]

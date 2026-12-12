@@ -54,6 +54,7 @@ public class MiSessionTests(ITestOutputHelper output)
         using var session = app.NewLocalSession();
 
         var ex = Assert.Throws<MiException>(() => session.QueryInstances("root/cimv2", "SELECT * FROM NoSuchClass_NativeCim"));
+        Assert.Equal(MiResult.InvalidClass, ex.Result);
         output.WriteLine(ex.Message);
     }
 
@@ -87,7 +88,7 @@ public class MiSessionTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public void InvokeStatic_StdRegProvGetStringValue_ReadsAProductName()
     {
         // A class (static) method with no target instance. StdRegProv.GetStringValue only reads the
@@ -104,9 +105,10 @@ public class MiSessionTests(ITestOutputHelper output)
         {
             result = session.InvokeStatic("root/default", "StdRegProv", "GetStringValue", parameters);
         }
-        catch (MiException ex) when (ex.Result is MiResult.AccessDenied or MiResult.InvalidNamespace or MiResult.NotFound or MiResult.InvalidClass)
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied)
         {
-            output.WriteLine($"StdRegProv not accessible here: {ex.Message}");
+            // Only a denial skips: InvalidClass or InvalidNamespace here would mean the call was built wrongly.
+            Skip.If(true, $"StdRegProv not accessible here: {ex.Message}");
             return;
         }
 
