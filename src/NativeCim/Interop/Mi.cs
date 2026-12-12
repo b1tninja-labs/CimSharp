@@ -7,29 +7,63 @@ namespace NativeCim.Interop;
 // Function tables are declared in mi.h order. Entries not bound yet are nint placeholders so
 // later entries keep the right offsets. Never reorder fields.
 
-/// <summary>MI_Result values. Only the ones used so far are named.</summary>
+/// <summary>MI_Result (mi.h line 379): every value the header defines. 18 and 19 are not defined.</summary>
 public enum MiResult : uint
 {
-    /// <summary>MI_RESULT_OK.</summary>
+    /// <summary>MI_RESULT_OK: the operation succeeded.</summary>
     Ok = 0,
-    /// <summary>MI_RESULT_FAILED.</summary>
+    /// <summary>MI_RESULT_FAILED: a failure that no more specific code covers.</summary>
     Failed = 1,
-    /// <summary>MI_RESULT_ACCESS_DENIED.</summary>
+    /// <summary>MI_RESULT_ACCESS_DENIED: the client may not access the CIM resource.</summary>
     AccessDenied = 2,
-    /// <summary>MI_RESULT_INVALID_NAMESPACE.</summary>
+    /// <summary>MI_RESULT_INVALID_NAMESPACE: the target namespace does not exist.</summary>
     InvalidNamespace = 3,
-    /// <summary>MI_RESULT_INVALID_PARAMETER.</summary>
+    /// <summary>MI_RESULT_INVALID_PARAMETER: a parameter value is not valid.</summary>
     InvalidParameter = 4,
-    /// <summary>MI_RESULT_INVALID_CLASS.</summary>
+    /// <summary>MI_RESULT_INVALID_CLASS: the class does not exist.</summary>
     InvalidClass = 5,
-    /// <summary>MI_RESULT_NOT_FOUND.</summary>
+    /// <summary>MI_RESULT_NOT_FOUND: the requested object was not found.</summary>
     NotFound = 6,
-    /// <summary>MI_RESULT_NOT_SUPPORTED.</summary>
+    /// <summary>MI_RESULT_NOT_SUPPORTED: the operation is not supported.</summary>
     NotSupported = 7,
-    /// <summary>MI_RESULT_NO_SUCH_PROPERTY.</summary>
+    /// <summary>MI_RESULT_CLASS_HAS_CHILDREN: refused because the class has subclasses.</summary>
+    ClassHasChildren = 8,
+    /// <summary>MI_RESULT_CLASS_HAS_INSTANCES: refused because the class has instances.</summary>
+    ClassHasInstances = 9,
+    /// <summary>MI_RESULT_INVALID_SUPERCLASS: refused because the superclass does not exist.</summary>
+    InvalidSuperclass = 10,
+    /// <summary>MI_RESULT_ALREADY_EXISTS: refused because the object already exists.</summary>
+    AlreadyExists = 11,
+    /// <summary>MI_RESULT_NO_SUCH_PROPERTY: the property does not exist.</summary>
     NoSuchProperty = 12,
-    /// <summary>MI_RESULT_INVALID_QUERY.</summary>
+    /// <summary>MI_RESULT_TYPE_MISMATCH: the value does not fit the type.</summary>
+    TypeMismatch = 13,
+    /// <summary>MI_RESULT_QUERY_LANGUAGE_NOT_SUPPORTED: the query language is not recognized or supported.</summary>
+    QueryLanguageNotSupported = 14,
+    /// <summary>MI_RESULT_INVALID_QUERY: the query is not valid in its query language.</summary>
     InvalidQuery = 15,
+    /// <summary>MI_RESULT_METHOD_NOT_AVAILABLE: the extrinsic method cannot be invoked.</summary>
+    MethodNotAvailable = 16,
+    /// <summary>MI_RESULT_METHOD_NOT_FOUND: the extrinsic method does not exist.</summary>
+    MethodNotFound = 17,
+    /// <summary>MI_RESULT_NAMESPACE_NOT_EMPTY: the namespace is not empty.</summary>
+    NamespaceNotEmpty = 20,
+    /// <summary>MI_RESULT_INVALID_ENUMERATION_CONTEXT: the enumeration context is not valid.</summary>
+    InvalidEnumerationContext = 21,
+    /// <summary>MI_RESULT_INVALID_OPERATION_TIMEOUT: the server does not support the requested operation timeout.</summary>
+    InvalidOperationTimeout = 22,
+    /// <summary>MI_RESULT_PULL_HAS_BEEN_ABANDONED: the pull operation was abandoned.</summary>
+    PullHasBeenAbandoned = 23,
+    /// <summary>MI_RESULT_PULL_CANNOT_BE_ABANDONED: a concurrent pull operation could not be abandoned.</summary>
+    PullCannotBeAbandoned = 24,
+    /// <summary>MI_RESULT_FILTERED_ENUMERATION_NOT_SUPPORTED: the server does not support a filter on enumeration.</summary>
+    FilteredEnumerationNotSupported = 25,
+    /// <summary>MI_RESULT_CONTINUATION_ON_ERROR_NOT_SUPPORTED: the server does not support continuing after an error.</summary>
+    ContinuationOnErrorNotSupported = 26,
+    /// <summary>MI_RESULT_SERVER_LIMITS_EXCEEDED: a server limit was exceeded.</summary>
+    ServerLimitsExceeded = 27,
+    /// <summary>MI_RESULT_SERVER_IS_SHUTTING_DOWN: the server is shutting down.</summary>
+    ServerIsShuttingDown = 28,
 }
 
 /// <summary>MI_Type (mi.h line 625).</summary>

@@ -3,11 +3,24 @@ using NativeCim.Interop;
 
 namespace NativeCim;
 
-/// <summary>An MI failure with its MI_Result code.</summary>
+/// <summary>An MI failure with its MI_Result code and, when MI supplied one, the extended-error instance.</summary>
 public sealed class MiException(MiResult result, string message) : Exception($"{message} (MI_Result {(uint)result} {result})")
 {
+    /// <summary>A failure that came with an extended-error instance.</summary>
+    /// <param name="result">The MI_Result.</param>
+    /// <param name="message">What failed.</param>
+    /// <param name="extendedError">A managed copy of the extended-error instance, or null if MI supplied none.</param>
+    public MiException(MiResult result, string message, CimInstance? extendedError)
+        : this(result, message) => ExtendedError = extendedError;
+
     /// <summary>The MI_Result returned by the call.</summary>
     public MiResult Result { get; } = result;
+
+    /// <summary>
+    /// A managed copy of the extended-error instance MI returned with the failure, or null if it returned none.
+    /// Which class it is and which properties it has are the provider's choice.
+    /// </summary>
+    public CimInstance? ExtendedError { get; }
 }
 
 /// <summary>
@@ -27,12 +40,14 @@ public sealed unsafe class MiApplication : IDisposable
         var handle = (MI_Application*)NativeMemory.AllocZeroed((nuint)sizeof(MI_Application));
         MI_Instance* extendedError = null;
         var result = MiNative.ApplicationInitializeV1(0, applicationId, &extendedError, handle);
-        MiInterop.DeleteInstance(extendedError);
         if (result != MiResult.Ok || handle->Ft == null)
         {
+            var details = MiInterop.TakeInstance(extendedError);
             NativeMemory.Free(handle);
-            throw new MiException(result == MiResult.Ok ? MiResult.Failed : result, "MI_Application_InitializeV1 failed");
+            throw new MiException(result == MiResult.Ok ? MiResult.Failed : result, "MI_Application_InitializeV1 failed", details);
         }
+
+        MiInterop.DeleteInstance(extendedError);
 
         return new MiApplication(handle);
     }
@@ -50,12 +65,15 @@ public sealed unsafe class MiApplication : IDisposable
         var session = (MI_Session*)NativeMemory.AllocZeroed((nuint)sizeof(MI_Session));
         MI_Instance* extendedError = null;
         var result = _handle->Ft->NewSession(_handle, null, null, null, null, &extendedError, session);
-        MiInterop.DeleteInstance(extendedError);
+
         if (result != MiResult.Ok || session->Ft == null)
         {
+            var details = MiInterop.TakeInstance(extendedError);
             NativeMemory.Free(session);
-            throw new MiException(result == MiResult.Ok ? MiResult.Failed : result, "MI_Application_NewSession failed");
+            throw new MiException(result == MiResult.Ok ? MiResult.Failed : result, "MI_Application_NewSession failed", details);
         }
+
+        MiInterop.DeleteInstance(extendedError);
 
         return new MiSession(session);
     }
@@ -154,6 +172,35 @@ internal static unsafe class MiInterop
         {
             instance->Ft->Delete(instance);
         }
+    }
+
+    /// <summary>
+    /// Copies an instance that MI still owns (an operation's completionDetails, a callback's errorDetails) and does
+    /// not free it. Null when there is none, and when it cannot be read: the failure being reported matters more.
+    /// </summary>
+    public static CimInstance? TrySnapshot(MI_Instance* instance)
+    {
+        if (instance == null || instance->Ft == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return CimDecoder.Snapshot(instance);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Copies an instance the caller owns (an extendedError out parameter), then deletes it.</summary>
+    public static CimInstance? TakeInstance(MI_Instance* instance)
+    {
+        var copy = TrySnapshot(instance);
+        DeleteInstance(instance);
+        return copy;
     }
 
     public static string? ReadString(char* value) => value == null ? null : new string(value);

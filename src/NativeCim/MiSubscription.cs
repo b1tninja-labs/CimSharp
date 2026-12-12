@@ -44,6 +44,7 @@ internal sealed class SubscriptionCore : IDisposable
     private bool _final;
     private MiResult _finalResult;
     private string? _finalMessage;
+    private CimInstance? _finalExtendedError;
     private bool _stop;
     private int _disposeStarted;
     private long _dropped;
@@ -107,7 +108,7 @@ internal sealed class SubscriptionCore : IDisposable
     /// Called from the native thread for the final callback (moreResults == false). Must be the last
     /// thing the callback does with managed state that Dispose may free.
     /// </summary>
-    public void Complete(MiResult result, string? message)
+    public void Complete(MiResult result, string? message, CimInstance? extendedError = null)
     {
         lock (_gate)
         {
@@ -116,6 +117,7 @@ internal sealed class SubscriptionCore : IDisposable
                 _final = true;
                 _finalResult = result;
                 _finalMessage = message;
+                _finalExtendedError = extendedError;
                 Monitor.Pulse(_gate);
             }
         }
@@ -131,6 +133,7 @@ internal sealed class SubscriptionCore : IDisposable
             bool finish = false;
             MiResult result = default;
             string? message = null;
+            CimInstance? extendedError = null;
             lock (_gate)
             {
                 while (_queue.Count == 0 && !_final && !_stop)
@@ -152,6 +155,7 @@ internal sealed class SubscriptionCore : IDisposable
                     finish = true;
                     result = _finalResult;
                     message = _finalMessage;
+                    extendedError = _finalExtendedError;
                 }
             }
 
@@ -175,7 +179,7 @@ internal sealed class SubscriptionCore : IDisposable
             {
                 if (result != MiResult.Ok && Volatile.Read(ref _disposeStarted) == 0)
                 {
-                    RaiseError(new MiException(result, $"Subscription ended: {message ?? "no message"}"));
+                    RaiseError(new MiException(result, $"Subscription ended: {message ?? "no message"}", extendedError));
                 }
 
                 _completed.TrySetResult(result);
@@ -409,6 +413,7 @@ public sealed unsafe class MiSubscription : IDisposable
 
             var final = moreResults == 0;
             string? message = final ? MiInterop.ReadString(errorString) : null;
+            var extendedError = final && resultCode != MiResult.Ok ? MiInterop.TrySnapshot(errorDetails) : null;
 
             // Instance, strings and details are valid only until the acknowledgement, so copy first (done above).
             if (acknowledge != null && operation != null)
@@ -419,7 +424,7 @@ public sealed unsafe class MiSubscription : IDisposable
             if (final)
             {
                 // Last touch of our state: after this Dispose may release the context.
-                core.Complete(resultCode, message);
+                core.Complete(resultCode, message, extendedError);
             }
         }
         catch

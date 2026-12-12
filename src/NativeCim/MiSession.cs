@@ -170,7 +170,7 @@ public sealed unsafe class MiSession : IDisposable
             var call = operation->Ft->GetInstance(operation, &instance, &moreResults, &result, &errorMessage, &completionDetails);
             if (call != MiResult.Ok)
             {
-                throw new MiException(call, $"{what}: MI_Operation_GetInstance failed");
+                throw new MiException(call, $"{what}: MI_Operation_GetInstance failed", MiInterop.TrySnapshot(completionDetails));
             }
 
             if (instance != null)
@@ -180,7 +180,8 @@ public sealed unsafe class MiSession : IDisposable
 
             if (moreResults == 0 && result != MiResult.Ok)
             {
-                throw new MiException(result, $"{what} failed: {MiInterop.ReadString(errorMessage) ?? "no message"}");
+                // completionDetails belongs to the operation (mi.h declares it const): copy it now, never delete it.
+                throw new MiException(result, $"{what} failed: {MiInterop.ReadString(errorMessage) ?? "no message"}", MiInterop.TrySnapshot(completionDetails));
             }
         }
     }

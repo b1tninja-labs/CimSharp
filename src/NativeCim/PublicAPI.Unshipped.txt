@@ -142,15 +142,32 @@ NativeCim.Interop.MiFlags.Null = 536870912 -> NativeCim.Interop.MiFlags
 NativeCim.Interop.MiNative
 NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.AccessDenied = 2 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.AlreadyExists = 11 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.ClassHasChildren = 8 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.ClassHasInstances = 9 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.ContinuationOnErrorNotSupported = 26 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.Failed = 1 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.FilteredEnumerationNotSupported = 25 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.InvalidClass = 5 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidEnumerationContext = 21 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.InvalidNamespace = 3 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidOperationTimeout = 22 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.InvalidParameter = 4 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.InvalidQuery = 15 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.InvalidSuperclass = 10 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.MethodNotAvailable = 16 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.MethodNotFound = 17 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.NamespaceNotEmpty = 20 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.NoSuchProperty = 12 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.NotFound = 6 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.NotSupported = 7 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiResult.Ok = 0 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.PullCannotBeAbandoned = 24 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.PullHasBeenAbandoned = 23 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.QueryLanguageNotSupported = 14 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.ServerIsShuttingDown = 28 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.ServerLimitsExceeded = 27 -> NativeCim.Interop.MiResult
+NativeCim.Interop.MiResult.TypeMismatch = 13 -> NativeCim.Interop.MiResult
 NativeCim.Interop.MiType
 NativeCim.Interop.MiType.Boolean = 0 -> NativeCim.Interop.MiType
 NativeCim.Interop.MiType.BooleanArray = 16 -> NativeCim.Interop.MiType
@@ -194,6 +211,8 @@ NativeCim.MiApplication.NewParameterSet() -> NativeCim.MiInstance!
 NativeCim.MiException
 NativeCim.MiException.MiException(NativeCim.Interop.MiResult result, string! message) -> void
 NativeCim.MiException.Result.get -> NativeCim.Interop.MiResult
+NativeCim.MiException.ExtendedError.get -> NativeCim.CimInstance?
+NativeCim.MiException.MiException(NativeCim.Interop.MiResult result, string! message, NativeCim.CimInstance? extendedError) -> void
 NativeCim.MiInstance
 NativeCim.MiInstance.AddBoolean(string! name, bool value) -> void
 NativeCim.MiInstance.AddInstance(string! name, NativeCim.MiInstance! value) -> void
