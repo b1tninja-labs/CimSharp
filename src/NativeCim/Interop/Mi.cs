@@ -133,7 +133,7 @@ public struct MI_Serializer
     public nint Reserved2;
 }
 
-/// <summary>struct _MI_SerializerFT (line 5924).</summary>
+/// <summary>struct _MI_SerializerFT (line 5926).</summary>
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct MI_SerializerFT
 {
