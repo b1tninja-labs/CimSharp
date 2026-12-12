@@ -115,14 +115,21 @@ public class MiSubscriptionCoreTests
         Assert.True(started.Wait(5000)); // item 0 is in the handler; the queue is now empty
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        for (var i = 1; i <= 10; i++)
+        try
         {
-            core.Deliver(Item(i));
+            for (var i = 1; i <= 10; i++)
+            {
+                core.Deliver(Item(i));
+            }
+
+            Assert.True(sw.ElapsedMilliseconds < 1000, "Deliver must not wait for the handler");
+            Assert.Equal(6, core.DroppedCount); // capacity 4: items 1-4 queued, 5-10 dropped
+        }
+        finally
+        {
+            gate.Set(); // also on failure, or disposing the core would wait for the blocked handler for ever
         }
 
-        Assert.True(sw.ElapsedMilliseconds < 1000, "Deliver must not wait for the handler");
-        Assert.Equal(6, core.DroppedCount); // capacity 4: items 1-4 queued, 5-10 dropped
-        gate.Set();
         SpinWait.SpinUntil(() => core.DeliveredCount == 5, 5000);
         lock (seen)
         {

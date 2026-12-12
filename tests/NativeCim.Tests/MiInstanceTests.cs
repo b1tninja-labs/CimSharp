@@ -86,8 +86,12 @@ public class MiInstanceTests(ITestOutputHelper output)
         using var parameters = app.NewParameterSet();
         parameters.AddUInt8Array("Data", [1, 2, 3]);
         parameters.SetUInt8Array("Data", [9, 8]);
+        parameters.AddString("Name", "before");
+        parameters.SetString("Name", "after");
 
-        Assert.Equal(new byte[] { 9, 8 }, Assert.IsType<byte[]>(parameters.Snapshot()["Data"]));
+        var snapshot = parameters.Snapshot();
+        Assert.Equal(new byte[] { 9, 8 }, Assert.IsType<byte[]>(snapshot["Data"]));
+        Assert.Equal("after", snapshot["Name"]);
     }
 
     [Fact]
@@ -186,6 +190,10 @@ public class MiInstanceTests(ITestOutputHelper output)
         var parameters = app.NewParameterSet();
         parameters.AddInstance("Owner", source);
         parameters.AddInstanceArray("Guardian", [source]);
+
+        var snapshot = parameters.Snapshot();
+        Assert.Equal("Keep", Assert.IsType<CimInstance>(snapshot["Owner"])["Name"]);
+        Assert.Equal("Keep", Assert.Single(Assert.IsType<CimInstance?[]>(snapshot["Guardian"]))!["Name"]);
         parameters.Dispose();
 
         Assert.Equal("Keep", source.Snapshot()["Name"]);
