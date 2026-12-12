@@ -14,8 +14,16 @@ Source: `C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\mi.h` (W
 | `struct _MI_Session` has the same shape, with `const MI_SessionFT* ft`. | lines 6576–6580 |
 | `MI_ApplicationFT` starts with `Close`, then `NewSession`, `NewHostedProvider`, `NewInstance`, `NewDestinationOptions`, `NewOperationOptions`, ... | lines 6042–6080 |
 | `MI_Application_Close` is an inline wrapper: it calls `application->ft->Close(application)`, or returns `MI_RESULT_INVALID_PARAMETER` when `ft` is null. | lines 6737–6748 |
+| `MI_Result` defines 0 to 17 and 20 to 28; 18 and 19 are not defined. `MiResult` names all of them. | lines 379–462 |
+| `NewSession` and `MI_Application_InitializeV1` return `extendedError` through a non-const `MI_Instance**`. The header has no sentence saying who frees it; NativeCim treats it as the caller's and deletes it after copying (**inference** from the missing `const`, not verified against a document). | lines 6053, 6718, 6967 |
+| `MI_Operation_GetInstance`'s `completionDetails` is a `const MI_Instance**`: NativeCim copies it before the next call or `Close` and never deletes it. The header states no lifetime for the synchronous form. | lines 6314–6320, 7661–7672 |
+| The indication callback's `errorDetails` is `const` and, like every parameter, valid until `resultAcknowledgement`, so it is copied before the acknowledgement. | lines 5510–5536 |
 
 So, apart from initialization, everything is called through function tables. This is what makes the API NativeAOT-friendly: C# reads the table and calls through `delegate* unmanaged[Stdcall]` pointers.
+
+## Extended errors
+
+`MiException.ExtendedError` is a managed `CimInstance` copy of the extended-error instance; no native pointer is kept. It is filled from `completionDetails` (queries and method calls), the indication callback's `errorDetails` (subscriptions) and the `extendedError` out parameter (initialization and new session). Observed on this host, not elevated: a query on a missing class attaches `MSFT_ExtendedStatus` with no `errorMessage` string; a missing method and a subscription on a missing class attach `MSFT_WmiError`; `NewSession` with a protocol that does not exist returns `NotFound` and attaches nothing. The class and properties are the provider's choice. Calls that return only an `MI_Result` (the instance accessors, `Clone`, `NewInstance`, the serializer) have no such output.
 
 ## Plan
 
@@ -42,6 +50,6 @@ So, apart from initialization, everything is called through function tables. Thi
    - The native callback is `[UnmanagedCallersOnly(Stdcall)]`, finds its state through a `GCHandle` passed as `callbackContext`, copies the instance with `CimDecoder.Snapshot` (so no `MI_Instance_Clone` is needed and no native pointer is kept), calls `resultAcknowledgement`, and swallows every exception. Embedded `TargetInstance`/`PreviousInstance` were already decoded as nested snapshots; `CimInstance.GetInstance(name)` reads one.
    - Handlers run on one dedicated managed thread, in order, from a bounded queue (`MiSubscribeOptions.QueueCapacity`, default 1024). When the handler falls behind, newer indications are **dropped and counted** (`MiSubscription.DroppedCount`); the MI thread never blocks. Callers should resync periodically.
    - `Dispose` marks the subscription stopped, calls `MI_Operation_Cancel`, waits for the callback with `moreResults == false`, and only then closes the operation and frees the callbacks struct and `GCHandle`. If the final callback does not arrive within `CancelTimeout` (default 30 s) the native context is leaked on purpose (`Leaked`), never freed under a live callback. Disposing the session disposes its subscriptions.
-   - Errors: a final result other than OK that we did not cause (for example `InvalidClass`) is passed to `onError` as a `MiException`; handler exceptions are passed to `onError` too, and the subscription continues. `Completed` is a `Task<MiResult>`.
+   - Errors: a final result other than OK that we did not cause (for example `InvalidClass`) is passed to `onError` as a `MiException` (with `ExtendedError` when the callback had `errorDetails`); handler exceptions are passed to `onError` too, and the subscription continues. `Completed` is a `Task<MiResult>`.
    - Not bound: `MI_SubscriptionDeliveryOptions` (the default delivery is used).
    - Verified here, non-elevated: `SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'` in `root/cimv2` delivers an indication whose `TargetInstance` is a `Win32_Process`. `WITHIN 1` is polled, so a process must live longer than about a second to be seen. `Win32_ProcessStartTrace` is cancelled by the provider without elevation.

@@ -285,6 +285,18 @@ public class MiSubscriptionCoreTests
     }
 
     [Fact]
+    public async Task FinalError_HandsTheExtendedErrorToTheException()
+    {
+        var errors = new List<Exception>();
+        using var core = Make(_ => { }, errors.Add);
+        core.Complete(MiResult.AccessDenied, "denied", Item(7));
+
+        await core.Completed.WaitAsync(TimeSpan.FromSeconds(5));
+        var ex = Assert.IsType<MiException>(Assert.Single(errors));
+        Assert.Equal(7, ex.ExtendedError!["N"]);
+    }
+
+    [Fact]
     public void FinalErrorCausedByOurOwnCancel_IsNotReported()
     {
         var errors = new List<Exception>();
