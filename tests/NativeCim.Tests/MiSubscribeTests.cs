@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using NativeCim.Interop;
 using Xunit;
 using Xunit.Abstractions;
@@ -16,6 +19,27 @@ public class MiSubscribeTests(ITestOutputHelper output)
 
     private static bool IsCmdStart(CimInstance i) =>
         string.Equals((i.GetInstance("TargetInstance")?["Name"] ?? i["ProcessName"]) as string, "cmd.exe", StringComparison.OrdinalIgnoreCase);
+
+    // Only a denial is a limitation of this machine or user. Any other failure is the library's and must fail.
+    private static MiSubscription SubscribeOrSkip(MiSession session, string query, Action<CimInstance> handler, Action<Exception> onError)
+    {
+        try
+        {
+            return session.Subscribe("root/cimv2", "WQL", query, handler, onError);
+        }
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied)
+        {
+            Skip.If(true, $"Subscribing is denied to this user: {ex.Message}");
+            throw;
+        }
+    }
+
+    // MI reports most failures through the error callback rather than from Subscribe itself.
+    private static void SkipIfDenied(IEnumerable<Exception> errors)
+    {
+        var denied = errors.FirstOrDefault(e => e is MiException { Result: MiResult.AccessDenied });
+        Skip.If(denied is not null, $"Subscribing is denied to this user: {denied?.Message}");
+    }
 
     [SkippableFact]
     public void Subscribe_ProcessCreation_DeliversSnapshotAndDisposeIsClean()
@@ -83,52 +107,35 @@ public class MiSubscribeTests(ITestOutputHelper output)
     {
         using var app = MiApplication.Initialize();
         using var session = app.NewLocalSession();
-        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        var errors = new ConcurrentQueue<Exception>();
 
-        MiSubscription subscription;
-        try
-        {
-            subscription = session.Subscribe("root/cimv2", "WQL", "SELECT * FROM NoSuchEventClass_NativeCim", _ => { }, errors.Enqueue);
-        }
-        catch (MiException ex)
-        {
-            output.WriteLine("Rejected synchronously: " + ex.Message);
-            return;
-        }
-
+        var subscription = SubscribeOrSkip(session, "SELECT * FROM NoSuchEventClass_NativeCim", _ => { }, errors.Enqueue);
         using (subscription)
         {
             var sw = Stopwatch.StartNew();
-            while (sw.Elapsed < TimeSpan.FromSeconds(10) && errors.IsEmpty && !subscription.Completed.IsCompleted)
+            while (sw.Elapsed < TimeSpan.FromSeconds(10) && errors.IsEmpty)
             {
                 Thread.Sleep(50);
             }
 
-            output.WriteLine(errors.TryPeek(out var e) ? "error: " + e.Message : "no error before timeout");
-            Assert.True(errors.TryPeek(out _) || subscription.Completed.IsCompleted, "a bad query should end the subscription with an error");
+            SkipIfDenied(errors);
+            Assert.True(errors.TryPeek(out var error), "a bad query should end the subscription with an error");
+            output.WriteLine("error: " + error.Message);
+            Assert.NotEqual(MiResult.Ok, Assert.IsType<MiException>(error).Result);
         }
 
         Assert.False(subscription.Leaked);
     }
 
-    [Fact]
+    [SkippableFact]
     public void Subscribe_RepeatedStartDispose_DoesNotCrashOrLeak()
     {
         using var app = MiApplication.Initialize();
         using var session = app.NewLocalSession();
+        var errors = new ConcurrentQueue<Exception>();
         for (var i = 0; i < 20; i++)
         {
-            MiSubscription subscription;
-            try
-            {
-                subscription = session.Subscribe("root/cimv2", "WQL", Queries[0], _ => { });
-            }
-            catch (MiException ex)
-            {
-                output.WriteLine("Subscribe unavailable: " + ex.Message);
-                return;
-            }
-
+            var subscription = SubscribeOrSkip(session, Queries[0], _ => { }, errors.Enqueue);
             if (i % 2 == 0)
             {
                 Thread.Sleep(i * 5);
@@ -137,27 +144,50 @@ public class MiSubscribeTests(ITestOutputHelper output)
             subscription.Dispose();
             Assert.False(subscription.Leaked);
         }
+
+        SkipIfDenied(errors);
+        Assert.True(errors.IsEmpty, errors.TryPeek(out var error) ? error.Message : "");
     }
 
-    [Fact]
+    [SkippableFact]
     public void Session_Dispose_StopsLiveSubscriptions()
     {
-        using var app = MiApplication.Initialize();
+        // No "using": if the session does not close, MI_Application_Close would block behind it for ever.
+        var app = MiApplication.Initialize();
         var session = app.NewLocalSession();
-        MiSubscription subscription;
-        try
+        var errors = new ConcurrentQueue<Exception>();
+        MiSubscription[] subscriptions =
+        [
+            SubscribeOrSkip(session, Queries[0], _ => { }, errors.Enqueue),
+            SubscribeOrSkip(session, Queries[0], _ => { }, errors.Enqueue),
+        ];
+        Thread.Sleep(500); // time for a refusal to arrive, so that a subscription that ended early is not taken for live
+        var live = subscriptions.Count(s => !s.Completed.IsCompleted);
+
+        // MI_Session_Close blocks while an operation is open, so wait here rather than for the runner's hang timeout.
+        var closer = new Thread(session.Dispose) { IsBackground = true };
+        closer.Start();
+        var closed = closer.Join(TimeSpan.FromSeconds(15));
+        if (!closed)
         {
-            subscription = session.Subscribe("root/cimv2", "WQL", Queries[0], _ => { });
-        }
-        catch (MiException ex)
-        {
-            session.Dispose();
-            output.WriteLine("Subscribe unavailable: " + ex.Message);
-            return;
+            // Free the blocked thread so that the run can end, then fail below.
+            foreach (var subscription in subscriptions)
+            {
+                subscription.Dispose();
+            }
+
+            closer.Join(TimeSpan.FromSeconds(15));
         }
 
-        session.Dispose();
-        Assert.False(subscription.Leaked);
-        Assert.True(subscription.Completed.IsCompleted);
+        Assert.True(closed, "disposing the session did not dispose its subscriptions: MI_Session_Close never returned");
+        SkipIfDenied(errors);
+        Assert.True(errors.IsEmpty, errors.TryPeek(out var error) ? error.Message : "");
+        Assert.Equal(subscriptions.Length, live);
+        Assert.All(subscriptions, s =>
+        {
+            Assert.True(s.Completed.IsCompleted, "a subscription was still live after its session was disposed");
+            Assert.False(s.Leaked);
+        });
+        app.Dispose();
     }
 }

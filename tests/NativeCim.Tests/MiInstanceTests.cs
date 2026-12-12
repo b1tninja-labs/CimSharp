@@ -15,6 +15,18 @@ public class MiInstanceTests(ITestOutputHelper output)
         var snapshot = instance.Snapshot();
         Assert.Equal("Msvm_VirtualSystemSettingData", snapshot.ClassName);
         Assert.Equal("test-vm", snapshot["ElementName"]);
+
+        using var parameters = app.NewParameterSet();
+        parameters.AddString("String", "text");
+        parameters.AddUInt16("UInt16", 65535);
+        parameters.AddUInt32("UInt32", uint.MaxValue);
+        parameters.AddBoolean("Boolean", true);
+
+        var scalars = parameters.Snapshot();
+        Assert.Equal("text", scalars["String"]);
+        Assert.Equal((ushort)65535, scalars["UInt16"]);
+        Assert.Equal(uint.MaxValue, scalars["UInt32"]);
+        Assert.Equal(true, scalars["Boolean"]);
     }
 
     [Fact]
@@ -60,8 +72,17 @@ public class MiInstanceTests(ITestOutputHelper output)
         var buffer = new byte[] { 0, 1, 2, 254, 255 };
         parameters.AddUInt8Array("KeyProtector", buffer);
         Array.Clear(buffer);
+        var numbers = new uint[] { 0, 103 };
+        parameters.AddUInt32Array("Numbers", numbers);
+        Array.Clear(numbers);
+        var strings = new[] { "<a/>", "<b/>" };
+        parameters.AddStringArray("Strings", strings);
+        Array.Clear(strings);
 
-        Assert.Equal(new byte[] { 0, 1, 2, 254, 255 }, Assert.IsType<byte[]>(parameters.Snapshot()["KeyProtector"]));
+        var snapshot = parameters.Snapshot();
+        Assert.Equal(new byte[] { 0, 1, 2, 254, 255 }, Assert.IsType<byte[]>(snapshot["KeyProtector"]));
+        Assert.Equal(new uint[] { 0, 103 }, Assert.IsType<uint[]>(snapshot["Numbers"]));
+        Assert.Equal(new[] { "<a/>", "<b/>" }, Assert.IsType<string?[]>(snapshot["Strings"]));
     }
 
     [Fact]
@@ -191,7 +212,16 @@ public class MiInstanceTests(ITestOutputHelper output)
         parameters.AddInstance("Owner", source);
         parameters.AddInstanceArray("Guardian", [source]);
 
+        // Copies, not references: these sources are changed and disposed before the parameter set is read.
+        var gone = NewGuardian(app, "Gone");
+        parameters.AddInstance("Copied", gone);
+        parameters.AddInstanceArray("CopiedArray", [gone]);
+        gone.SetString("Name", "changed");
+        gone.Dispose();
+
         var snapshot = parameters.Snapshot();
+        Assert.Equal("Gone", Assert.IsType<CimInstance>(snapshot["Copied"])["Name"]);
+        Assert.Equal("Gone", Assert.Single(Assert.IsType<CimInstance?[]>(snapshot["CopiedArray"]))!["Name"]);
         Assert.Equal("Keep", Assert.IsType<CimInstance>(snapshot["Owner"])["Name"]);
         Assert.Equal("Keep", Assert.Single(Assert.IsType<CimInstance?[]>(snapshot["Guardian"]))!["Name"]);
         parameters.Dispose();

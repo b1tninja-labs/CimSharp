@@ -48,19 +48,47 @@ public unsafe class CimDecoderTests
         Assert.Empty(Assert.IsType<object?[]>(CimDecoder.Decode(in v, MiType.DateTimeArray)));
     }
 
+    // The exact CLR type, and an empty array of it for null data or an absurd size.
+    private static void AssertDecodes<T>(T[] source, MiType type) where T : unmanaged
+    {
+        Assert.Equal(source, Assert.IsType<T[]>(DecodeArray(source, type)));
+        AssertBadArraysAreEmpty<T>(type);
+    }
+
+    private static void AssertBadArraysAreEmpty<T>(MiType type)
+    {
+        MI_Value v = default;
+        v.ArraySize = 10;
+        Assert.Empty(Assert.IsType<T[]>(CimDecoder.Decode(in v, type)));
+
+        byte b = 7;
+        v.ArrayData = &b;
+        v.ArraySize = uint.MaxValue;
+        Assert.Empty(Assert.IsType<T[]>(CimDecoder.Decode(in v, type)));
+    }
+
     [Fact]
     public void NumericArrays_DecodeToTheirClrTypes()
     {
-        Assert.Equal(new sbyte[] { -128, 0, 127 }, DecodeArray(new sbyte[] { -128, 0, 127 }, MiType.SInt8Array));
-        Assert.Equal(new short[] { -2, 2 }, DecodeArray(new short[] { -2, 2 }, MiType.SInt16Array));
-        Assert.Equal(new ushort[] { 1, 65535 }, DecodeArray(new ushort[] { 1, 65535 }, MiType.UInt16Array));
-        Assert.Equal(new int[] { int.MinValue, 5 }, DecodeArray(new int[] { int.MinValue, 5 }, MiType.SInt32Array));
-        Assert.Equal(new uint[] { uint.MaxValue }, DecodeArray(new uint[] { uint.MaxValue }, MiType.UInt32Array));
-        Assert.Equal(new long[] { long.MinValue, 9 }, DecodeArray(new long[] { long.MinValue, 9 }, MiType.SInt64Array));
-        Assert.Equal(new ulong[] { ulong.MaxValue }, DecodeArray(new ulong[] { ulong.MaxValue }, MiType.UInt64Array));
-        Assert.Equal(new float[] { 1.5f, -2f }, DecodeArray(new float[] { 1.5f, -2f }, MiType.Real32Array));
-        Assert.Equal(new double[] { 1.25, -2 }, DecodeArray(new double[] { 1.25, -2 }, MiType.Real64Array));
-        Assert.Equal(new[] { 'a', 'é' }, DecodeArray(new[] { 'a', 'é' }, MiType.Char16Array));
+        AssertDecodes(new byte[] { 0, 255 }, MiType.UInt8Array);
+        AssertDecodes(new sbyte[] { -128, 0, 127 }, MiType.SInt8Array);
+        AssertDecodes(new short[] { -2, 2 }, MiType.SInt16Array);
+        AssertDecodes(new ushort[] { 1, 65535 }, MiType.UInt16Array);
+        AssertDecodes(new int[] { int.MinValue, 5 }, MiType.SInt32Array);
+        AssertDecodes(new uint[] { uint.MaxValue }, MiType.UInt32Array);
+        AssertDecodes(new long[] { long.MinValue, 9 }, MiType.SInt64Array);
+        AssertDecodes(new ulong[] { ulong.MaxValue }, MiType.UInt64Array);
+        AssertDecodes(new float[] { 1.5f, -2f }, MiType.Real32Array);
+        AssertDecodes(new double[] { 1.25, -2 }, MiType.Real64Array);
+        AssertDecodes(new[] { 'a', 'é' }, MiType.Char16Array);
+
+        Assert.Equal(new[] { true, false, true }, Assert.IsType<bool[]>(DecodeArray(new byte[] { 1, 0, 2 }, MiType.BooleanArray)));
+        AssertBadArraysAreEmpty<bool>(MiType.BooleanArray);
+
+        MI_Datetime[] times = [new() { IsTimestamp = 1, W1 = 2026, W2 = 1, W3 = 2 }];
+        var decoded = Assert.IsType<object?[]>(DecodeArray(times, MiType.DateTimeArray));
+        Assert.Equal(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), Assert.Single(decoded));
+        AssertBadArraysAreEmpty<object?>(MiType.DateTimeArray);
     }
 
     [Fact]
@@ -84,6 +112,10 @@ public unsafe class CimDecoderTests
         Assert.Equal(new DateTimeOffset(2026, 12, 3, 10, 30, 15, TimeSpan.FromMinutes(-300)).AddTicks(5000), result[0]);
         Assert.Equal(new TimeSpan(2, 3, 4, 5).Add(TimeSpan.FromTicks(60)), result[1]);
         Assert.Null(result[2]);
+
+        MI_Value v = default;
+        v.DateTime = items[0];
+        Assert.Equal(result[0], Assert.IsType<DateTimeOffset>(CimDecoder.Decode(in v, MiType.DateTime)));
     }
 
     [Fact]
