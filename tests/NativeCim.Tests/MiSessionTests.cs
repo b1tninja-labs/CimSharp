@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using NativeCim.Interop;
 using Xunit;
 using Xunit.Abstractions;
@@ -124,6 +125,26 @@ public class MiSessionTests(ITestOutputHelper output)
 
         Assert.Throws<MiException>(() => session.InvokeStatic("root/default", "StdRegProv", "NoSuchMethod_NativeCim", null));
         Assert.Throws<MiException>(() => session.InvokeStatic("root/default", "NoSuchClass_NativeCim", "GetStringValue", null));
+    }
+
+    [Fact]
+    public void Invoke_Win32ProcessGetOwner_OnTheCurrentProcess_ReturnsTheCurrentUser()
+    {
+        // Instance methods, with this test process's own Win32_Process instance as the target. GetOwner and
+        // GetOwnerSid only report who owns the process, and need no elevation for a process of your own.
+        using var app = MiApplication.Initialize();
+        using var session = app.NewLocalSession();
+        var processes = session.QueryOwned("root/cimv2", $"SELECT * FROM Win32_Process WHERE ProcessId = {Environment.ProcessId}");
+        using var self = Assert.Single(processes);
+        using var identity = WindowsIdentity.GetCurrent();
+
+        var owner = session.Invoke("root/cimv2", self, "GetOwner", null);
+        var ownerSid = session.Invoke("root/cimv2", self, "GetOwnerSid", null);
+
+        Assert.Equal(0u, owner["ReturnValue"]);
+        Assert.Equal(identity.Name, $"{owner["Domain"]}\\{owner["User"]}", ignoreCase: true);
+        Assert.Equal(0u, ownerSid["ReturnValue"]);
+        Assert.Equal(identity.User?.Value, ownerSid["Sid"]);
     }
 
     [Fact]
