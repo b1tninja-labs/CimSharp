@@ -17,8 +17,9 @@ public class MiSubscribeTests(ITestOutputHelper output)
         "SELECT * FROM Win32_ProcessStartTrace",
     ];
 
-    private static bool IsCmdStart(CimInstance i) =>
-        string.Equals((i.GetInstance("TargetInstance")?["Name"] ?? i["ProcessName"]) as string, "cmd.exe", StringComparison.OrdinalIgnoreCase);
+    // __InstanceCreationEvent carries TargetInstance.ProcessId; Win32_ProcessStartTrace carries ProcessID.
+    private static bool IsStartOf(CimInstance i, HashSet<uint> children) =>
+        (i.GetInstance("TargetInstance")?["ProcessId"] ?? i["ProcessID"]) is uint pid && children.Contains(pid);
 
     // Only a denial is a limitation of this machine or user. Any other failure is the library's and must fail.
     private static MiSubscription SubscribeOrSkip(MiSession session, string query, Action<CimInstance> handler, Action<Exception> onError)
@@ -44,8 +45,10 @@ public class MiSubscribeTests(ITestOutputHelper output)
     [SkippableFact]
     public void Subscribe_ProcessCreation_DeliversSnapshotAndDisposeIsClean()
     {
-        using var app = MiApplication.Initialize("nativecim/tests/0.0.1");
-        using var session = app.NewLocalSession();
+        // No "using": after a Dispose that leaked, MI_Session_Close blocks for ever, and unwinding into it would
+        // turn the assertion below into a hang.
+        var app = MiApplication.Initialize("nativecim/tests/0.0.1");
+        var session = app.NewLocalSession();
 
         var denied = new List<string>();
         foreach (var query in Queries)
@@ -58,15 +61,17 @@ public class MiSubscribeTests(ITestOutputHelper output)
                 // WITHIN 1 is polled, so the process must outlive a poll: cmd runs a ~3 second ping, then exits.
                 var deadline = DateTime.UtcNow.AddSeconds(15);
                 CimInstance? hit = null;
+                var children = new HashSet<uint>(); // only a child started here counts, not any cmd.exe on the machine
                 while (DateTime.UtcNow < deadline && hit is null && errors.IsEmpty)
                 {
                     using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false }))
                     {
-                        p!.WaitForExit();
+                        children.Add((uint)p!.Id);
+                        p.WaitForExit();
                     }
 
                     Thread.Sleep(500);
-                    hit = got.FirstOrDefault(IsCmdStart);
+                    hit = got.FirstOrDefault(i => IsStartOf(i, children));
                 }
 
                 if (hit is null)
@@ -84,20 +89,25 @@ public class MiSubscribeTests(ITestOutputHelper output)
                 if (inner is not null)
                 {
                     Assert.Equal("Win32_Process", inner.ClassName);
-                    Assert.False(string.IsNullOrEmpty(inner["Name"] as string));
+                    Assert.Equal("cmd.exe", inner["Name"] as string, ignoreCase: true);
                     output.WriteLine($"TargetInstance.Name = {inner["Name"]}");
                 }
                 else
                 {
-                    Assert.False(string.IsNullOrEmpty(hit["ProcessName"] as string));
+                    Assert.Equal("cmd.exe", hit["ProcessName"] as string, ignoreCase: true);
                 }
             }
 
             Assert.True(subscription.Completed.IsCompleted, "Dispose must wait for the final callback");
             Assert.False(subscription.Leaked);
             Assert.True(errors.IsEmpty, errors.TryPeek(out var err) ? err.Message : "");
+            session.Dispose();
+            app.Dispose();
             return;
         }
+
+        session.Dispose();
+        app.Dispose();
 
         Skip.If(true, "No event subscription was usable by this user on this machine: " + string.Join(" | ", denied));
     }

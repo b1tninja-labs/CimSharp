@@ -22,11 +22,11 @@ public class MiSessionTests(ITestOutputHelper output)
         output.WriteLine($"{os["Caption"]} {os["Version"]} build {os["BuildNumber"]}");
     }
 
-    [Fact]
+    [SkippableFact]
     public void QueryInstances_RawSmbiosTables_DecodesUInt8ArrayProperty()
     {
         // MSSmBios_RawSMBiosTables.SMBiosData is a real, large uint8[] served by a read-only local
-        // provider. If the machine does not expose it to this user the test reports that and returns.
+        // provider. Only a denial skips: the class ships with Windows, so any other failure is the library's.
         using var app = MiApplication.Initialize();
         using var session = app.NewLocalSession();
 
@@ -35,9 +35,9 @@ public class MiSessionTests(ITestOutputHelper output)
         {
             results = session.QueryInstances("root/wmi", "SELECT * FROM MSSmBios_RawSMBiosTables");
         }
-        catch (MiException ex) when (ex.Result is MiResult.AccessDenied or MiResult.InvalidNamespace or MiResult.NotFound or MiResult.InvalidClass)
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied)
         {
-            output.WriteLine($"SMBIOS table class not accessible here: {ex.Message}");
+            Skip.If(true, $"SMBIOS table class is denied to this user: {ex.Message}");
             return;
         }
 
@@ -59,11 +59,11 @@ public class MiSessionTests(ITestOutputHelper output)
         output.WriteLine(ex.Message);
     }
 
-    [Fact]
+    [SkippableFact]
     public void QueryInstances_HyperV_ListsComputerSystems_WhenAccessible()
     {
-        // Read-only. Hyper-V access needs Hyper-V Administrators or elevation; without it the
-        // namespace query fails with a known code, which this test accepts and reports.
+        // Read-only. Skips when this user is denied, or when the namespace is missing because Hyper-V's
+        // management service (vmms.exe) is not installed. A missing namespace on a Hyper-V host fails.
         using var app = MiApplication.Initialize();
         using var session = app.NewLocalSession();
 
@@ -74,9 +74,10 @@ public class MiSessionTests(ITestOutputHelper output)
                 "root/virtualization/v2",
                 "SELECT Name, ElementName, EnabledState, Caption FROM Msvm_ComputerSystem");
         }
-        catch (MiException ex) when (ex.Result is MiResult.AccessDenied or MiResult.InvalidNamespace or MiResult.NotFound)
+        catch (MiException ex) when (ex.Result is MiResult.AccessDenied
+            || (ex.Result is MiResult.InvalidNamespace && !File.Exists(Path.Combine(Environment.SystemDirectory, "vmms.exe"))))
         {
-            output.WriteLine($"Hyper-V namespace not accessible here: {ex.Message}");
+            Skip.If(true, $"Hyper-V namespace not usable here: {ex.Message}");
             return;
         }
 

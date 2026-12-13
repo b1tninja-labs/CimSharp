@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using NativeCim.Interop;
 using Xunit;
 using Xunit.Abstractions;
@@ -36,6 +39,46 @@ public class MiResultTests(ITestOutputHelper output)
         QueryFailure_CarriesTheExtendedErrorFromMiDll();
         InvokeFailure_CarriesTheExtendedErrorFromMiDll();
         SubscribeFailure_CarriesTheExtendedErrorFromMiDll();
+        FailedGetInstanceCall_ThrowsWithItsCodeAndCompletionDetails();
+    }
+
+    [Fact]
+    public unsafe void FailedGetInstanceCall_ThrowsWithItsCodeAndCompletionDetails()
+    {
+        // MI_Operation_GetInstance itself failing, not an operation that ends in an error. The real Mi.dll
+        // cannot be made to do that on demand, so the operation is a hand-built one with its own function table.
+        using var app = MiApplication.Initialize();
+        using var details = app.NewInstance("NativeCim_FakeError");
+        details.AddString("Message", "from completionDetails");
+        MI_OperationFT table = default;
+        table.GetInstance = &FailingGetInstance;
+        MI_Operation operation = default;
+        operation.Reserved1 = (ulong)(nint)details.Handle;
+        operation.Ft = &table;
+        var drain = typeof(MiSession).GetMethod("Drain", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Action<nint> onInstance = _ => Assert.Fail("a failed call delivers no instance");
+
+        object?[] arguments = [Pointer.Box(&operation, typeof(MI_Operation*)), "Fake query", onInstance];
+
+        var thrown = Assert.Throws<TargetInvocationException>(() => drain.Invoke(null, arguments));
+
+        var ex = Assert.IsType<MiException>(thrown.InnerException);
+        Assert.Equal(MiResult.ServerIsShuttingDown, ex.Result);
+        Assert.StartsWith("Fake query: MI_Operation_GetInstance failed", ex.Message);
+        Assert.Equal("from completionDetails", ex.ExtendedError?["Message"]);
+    }
+
+    // Reports "no more results, all fine" in the out parameters, so only the call's own result says it failed.
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static unsafe MiResult FailingGetInstance(
+        MI_Operation* operation, MI_Instance** instance, byte* moreResults, MiResult* result, char** errorMessage, MI_Instance** completionDetails)
+    {
+        *instance = null;
+        *moreResults = 0;
+        *result = MiResult.Ok;
+        *errorMessage = null;
+        *completionDetails = (MI_Instance*)(nint)operation->Reserved1;
+        return MiResult.ServerIsShuttingDown;
     }
 
     [Fact]
