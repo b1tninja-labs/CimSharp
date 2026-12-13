@@ -45,8 +45,10 @@ public class MiSubscribeTests(ITestOutputHelper output)
     [SkippableFact]
     public void Subscribe_ProcessCreation_DeliversSnapshotAndDisposeIsClean()
     {
-        using var app = MiApplication.Initialize("nativecim/tests/0.0.1");
-        using var session = app.NewLocalSession();
+        // No "using": after a Dispose that leaked, MI_Session_Close blocks for ever, and unwinding into it would
+        // turn the assertion below into a hang.
+        var app = MiApplication.Initialize("nativecim/tests/0.0.1");
+        var session = app.NewLocalSession();
 
         var denied = new List<string>();
         foreach (var query in Queries)
@@ -99,8 +101,13 @@ public class MiSubscribeTests(ITestOutputHelper output)
             Assert.True(subscription.Completed.IsCompleted, "Dispose must wait for the final callback");
             Assert.False(subscription.Leaked);
             Assert.True(errors.IsEmpty, errors.TryPeek(out var err) ? err.Message : "");
+            session.Dispose();
+            app.Dispose();
             return;
         }
+
+        session.Dispose();
+        app.Dispose();
 
         Skip.If(true, "No event subscription was usable by this user on this machine: " + string.Join(" | ", denied));
     }
