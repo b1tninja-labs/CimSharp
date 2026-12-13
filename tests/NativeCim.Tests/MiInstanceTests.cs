@@ -1,3 +1,5 @@
+using NativeCim.Interop;
+using System.Xml.Linq;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -41,6 +43,12 @@ public class MiInstanceTests(ITestOutputHelper output)
         output.WriteLine(xml);
         Assert.StartsWith("<INSTANCE CLASSNAME=\"Msvm_VirtualSystemSettingData\"", xml);
         Assert.Contains("<VALUE>test-vm</VALUE>", xml);
+
+        // The whole document, not just its start: a short or padded copy of the serializer's buffer fails here.
+        Assert.EndsWith("</INSTANCE>", xml);
+        var property = Assert.Single(XElement.Parse(xml).Elements("PROPERTY"));
+        Assert.Equal("ElementName", (string?)property.Attribute("NAME"));
+        Assert.Equal("test-vm", (string?)property.Element("VALUE"));
     }
 
     [Fact]
@@ -116,6 +124,29 @@ public class MiInstanceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public unsafe void SetUInt64_ReplacesAnExistingElement()
+    {
+        using var app = MiApplication.Initialize();
+        var parameters = app.NewParameterSet();
+
+        // There is no public way to add a uint64, so the element to replace is added through the function table.
+        fixed (char* name = "VirtualQuantity")
+        {
+            MI_Value value = default;
+            value.UInt64 = 1;
+            Assert.Equal(MiResult.Ok, parameters.Handle->Ft->AddElement(parameters.Handle, name, &value, MiType.UInt64, 0));
+        }
+
+        // Above 32 bits, so a narrowed write does not pass.
+        parameters.SetUInt64("VirtualQuantity", 0xFEDC_BA98_7654_3210);
+        Assert.Equal(0xFEDC_BA98_7654_3210, Assert.IsType<ulong>(parameters.Snapshot()["VirtualQuantity"]));
+
+        Assert.Throws<MiException>(() => parameters.SetUInt64("NoSuchElement", 1));
+        parameters.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parameters.SetUInt64("VirtualQuantity", 1));
+    }
+
+    [Fact]
     public void UInt8Array_OnDisposedInstance_Throws()
     {
         using var app = MiApplication.Initialize();
@@ -137,7 +168,9 @@ public class MiInstanceTests(ITestOutputHelper output)
 
         parameters.AddReferenceArray("ResourceSettings", [first, second]);
 
-        // AddElement copies, so the targets can go away before the parameter set is read.
+        // AddElement copies, so the targets can change and go away before the parameter set is read.
+        first.SetString("InstanceID", "changed");
+        second.SetString("InstanceID", "changed");
         first.Dispose();
         second.Dispose();
 
@@ -146,6 +179,23 @@ public class MiInstanceTests(ITestOutputHelper output)
         Assert.Equal("Msvm_StorageAllocationSettingData", items[0]!.ClassName);
         Assert.Equal("Microsoft:vm\\disk-1", items[0]!["InstanceID"]);
         Assert.Equal("Microsoft:vm\\disk-2", items[1]!["InstanceID"]);
+
+        // A snapshot reads references and embedded instances alike, so ask MI for the element's type.
+        Assert.Equal(MiType.ReferenceArray, ElementType(parameters, "ResourceSettings"));
+    }
+
+    private static unsafe MiType ElementType(MiInstance instance, string name)
+    {
+        MI_Value value = default;
+        MiType type = default;
+        uint flags = 0;
+        uint index = 0;
+        fixed (char* n = name)
+        {
+            Assert.Equal(MiResult.Ok, instance.Handle->Ft->GetElement(instance.Handle, n, &value, &type, &flags, &index));
+        }
+
+        return type;
     }
 
     [Fact]
