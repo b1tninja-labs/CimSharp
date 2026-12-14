@@ -9,6 +9,17 @@ public class MiLifetimeTests
 {
     private const string ProcessCreation = "SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'";
 
+    // For calls that may block for ever: the test then fails by assertion instead of hanging.
+    private static bool ReturnsWithin(Action action, TimeSpan limit, out Exception? thrown)
+    {
+        Exception? caught = null;
+        var thread = new Thread(() => caught = Record.Exception(action)) { IsBackground = true };
+        thread.Start();
+        var returned = thread.Join(limit);
+        thrown = caught;
+        return returned;
+    }
+
     [Fact]
     public unsafe void Subscribe_BadOptions_LeavesNothingAllocated()
     {
@@ -45,6 +56,22 @@ public class MiLifetimeTests
         var thrown = Record.Exception(subscription.Dispose);
         Assert.Null(thrown);
         session.Dispose();
+        app.Dispose();
+    }
+
+    [Fact]
+    public void Session_Dispose_AfterASubscriptionGaveUpWaiting_DoesNotBlock()
+    {
+        // A CancelTimeout of zero gives up before the provider's final callback arrives.
+        // On a hang the handles are left open: closing them would block this test too.
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
+        var subscription = session.Subscribe("root/cimv2", "WQL", ProcessCreation, _ => { }, options: new MiSubscribeOptions { CancelTimeout = TimeSpan.Zero });
+        Thread.Sleep(500);
+        subscription.Dispose();
+
+        Assert.True(ReturnsWithin(session.Dispose, TimeSpan.FromSeconds(20), out var thrown), "MI_Session_Close never returned");
+        Assert.Null(thrown);
         app.Dispose();
     }
 }

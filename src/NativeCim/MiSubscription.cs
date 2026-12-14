@@ -16,7 +16,8 @@ public sealed class MiSubscribeOptions
 
     /// <summary>
     /// How long <see cref="MiSubscription.Dispose"/> waits for the final callback after cancelling. If it
-    /// does not arrive the native context is deliberately leaked rather than freed under a live callback.
+    /// does not arrive in time the native context is left in place rather than freed under a live callback, and is
+    /// freed when the callback does arrive. Until then, closing the session blocks.
     /// Default 30 seconds. <see cref="Timeout.InfiniteTimeSpan"/> waits without limit; other negative values and
     /// values above <see cref="int.MaxValue"/> milliseconds are rejected by <see cref="MiSession.Subscribe"/>.
     /// </summary>
@@ -47,6 +48,7 @@ internal sealed class SubscriptionCore : IDisposable
     private string? _finalMessage;
     private CimInstance? _finalExtendedError;
     private bool _stop;
+    private bool _abandoned;
     private int _disposeStarted;
     private long _dropped;
     private long _delivered;
@@ -86,7 +88,7 @@ internal sealed class SubscriptionCore : IDisposable
 
     public Task<MiResult> Completed => _completed.Task;
 
-    /// <summary>True when the final callback was never seen, so the native context was leaked.</summary>
+    /// <summary>True when Dispose gave up waiting for the final callback; a late one still releases the context.</summary>
     public bool Leaked { get; private set; }
 
     public bool IsDispatcherThread => Thread.CurrentThread == _dispatcher;
@@ -118,6 +120,7 @@ internal sealed class SubscriptionCore : IDisposable
     /// </summary>
     public void Complete(MiResult result, string? message, CimInstance? extendedError = null)
     {
+        var releaseLate = false;
         lock (_gate)
         {
             if (!_final)
@@ -126,11 +129,31 @@ internal sealed class SubscriptionCore : IDisposable
                 _finalResult = result;
                 _finalMessage = message;
                 _finalExtendedError = extendedError;
+                releaseLate = _abandoned;
                 Monitor.Pulse(_gate);
             }
         }
 
         _finalSeen.Set();
+
+        if (releaseLate)
+        {
+            // Dispose stopped waiting, so the release is ours. An operation left open blocks MI_Session_Close for
+            // ever. Not on this thread: it is MI's, still inside the operation's callback.
+            ThreadPool.QueueUserWorkItem(static core => ((SubscriptionCore)core!).Release(), this);
+        }
+    }
+
+    private void Release()
+    {
+        try
+        {
+            _release();
+        }
+        catch
+        {
+            // Releasing is best effort.
+        }
     }
 
     private void Dispatch()
@@ -239,16 +262,18 @@ internal sealed class SubscriptionCore : IDisposable
             // Cancel can fail if the operation already completed; the wait below decides what is safe.
         }
 
-        if (_finalSeen.Wait(_cancelTimeout))
+        _finalSeen.Wait(_cancelTimeout);
+        bool final;
+        lock (_gate)
         {
-            try
-            {
-                _release();
-            }
-            catch
-            {
-                // Releasing is best effort.
-            }
+            // Exactly one side releases: this thread if the final callback is in, otherwise Complete.
+            final = _final;
+            _abandoned = !final;
+        }
+
+        if (final)
+        {
+            Release();
         }
         else
         {
@@ -329,7 +354,10 @@ public sealed unsafe class MiSubscription : IDisposable
     /// <summary>Completes with the provider's final result code when the subscription ends or is disposed.</summary>
     public Task<MiResult> Completed => _core?.Completed ?? Task.FromResult(MiResult.Ok);
 
-    /// <summary>True if Dispose gave up waiting for the final callback and leaked the native context.</summary>
+    /// <summary>
+    /// True if Dispose gave up waiting for the final callback and returned without freeing the native context.
+    /// A callback that arrives later frees it.
+    /// </summary>
     public bool Leaked => _core?.Leaked ?? false;
 
     private void CancelNative()
