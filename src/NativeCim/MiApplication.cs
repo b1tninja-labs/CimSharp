@@ -146,6 +146,7 @@ public sealed unsafe class MiApplication : IDisposable
     }
 
     /// <summary>Closes the handle through ft->Close, the same way mi.h's inline MI_Application_Close does.</summary>
+    /// <remarks>Dispose every session first: this call blocks until all of them are closed.</remarks>
     public MiResult Close()
     {
         if (_handle == null)
