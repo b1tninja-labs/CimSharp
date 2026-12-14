@@ -390,7 +390,7 @@ internal static unsafe class CimDecoder
     {
         if (d->IsTimestamp == 1)
         {
-            if (d->W1 is < 1 or > 9999 || d->W2 is < 1 or > 12 || d->W3 is < 1 or > 31 || Math.Abs(d->UtcMinutes) > 14 * 60)
+            if (d->W1 is < 1 or > 9999 || d->W2 is < 1 or > 12 || d->W3 is < 1 or > 31 || d->UtcMinutes is < -14 * 60 or > 14 * 60)
             {
                 return null;
             }
@@ -410,7 +410,7 @@ internal static unsafe class CimDecoder
         {
             return new TimeSpan((int)d->W1, (int)d->W2, (int)d->W3, (int)d->W4).Add(TimeSpan.FromTicks(d->W5 * 10L));
         }
-        catch (ArgumentOutOfRangeException)
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
         {
             return null;
         }

@@ -85,4 +85,15 @@ public class MiLifetimeTests
 
         Assert.Throws<ObjectDisposedException>(() => parameters.AddReference("Target", target));
     }
+
+    [Theory]
+    [InlineData(0u, 10675199u, 2u, 48u, 5u, 999999u, 0)]
+    [InlineData(1u, 2026u, 1u, 1u, 0u, 0u, int.MinValue)]
+    public void Decode_OutOfRangeDateTime_IsNullNotAnException(uint isTimestamp, uint w1, uint w2, uint w3, uint w4, uint w5, int utc)
+    {
+        MI_Value value = default;
+        value.DateTime = new MI_Datetime { IsTimestamp = isTimestamp, W1 = w1, W2 = w2, W3 = w3, W4 = w4, W5 = w5, UtcMinutes = utc };
+
+        Assert.Null(CimDecoder.Decode(in value, MiType.DateTime));
+    }
 }
