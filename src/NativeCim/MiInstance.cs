@@ -146,6 +146,8 @@ public sealed unsafe class MiInstance : IDisposable
     public void AddReference(string name, MiInstance target)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(target);
+        target.ThrowIfDisposed();
         fixed (char* n = name)
         {
             MI_Value mv = default;

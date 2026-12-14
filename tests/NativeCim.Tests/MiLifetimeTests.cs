@@ -74,4 +74,15 @@ public class MiLifetimeTests
         Assert.Null(thrown);
         app.Dispose();
     }
+
+    [Fact]
+    public void AddReference_DisposedTarget_Throws()
+    {
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+        var target = app.NewInstance("Win32_Process");
+        target.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => parameters.AddReference("Target", target));
+    }
 }
