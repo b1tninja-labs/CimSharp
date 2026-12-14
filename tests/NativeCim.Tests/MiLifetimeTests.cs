@@ -24,4 +24,27 @@ public class MiLifetimeTests
         Assert.True(IsNull("_operation"), "the operation struct was allocated and lost");
         Assert.True(IsNull("_callbacks"), "the callbacks struct was allocated and lost");
     }
+
+    [Fact]
+    public void Subscribe_HugeCancelTimeout_DisposesWithoutThrowing()
+    {
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
+        MiSubscription subscription;
+        try
+        {
+            subscription = session.Subscribe("root/cimv2", "WQL", ProcessCreation, _ => { }, options: new MiSubscribeOptions { CancelTimeout = TimeSpan.MaxValue });
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            session.Dispose();
+            app.Dispose();
+            return; // refusing the value up front is fine
+        }
+
+        var thrown = Record.Exception(subscription.Dispose);
+        Assert.Null(thrown);
+        session.Dispose();
+        app.Dispose();
+    }
 }

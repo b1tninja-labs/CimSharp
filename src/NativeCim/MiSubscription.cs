@@ -17,7 +17,8 @@ public sealed class MiSubscribeOptions
     /// <summary>
     /// How long <see cref="MiSubscription.Dispose"/> waits for the final callback after cancelling. If it
     /// does not arrive the native context is deliberately leaked rather than freed under a live callback.
-    /// Default 30 seconds.
+    /// Default 30 seconds. <see cref="Timeout.InfiniteTimeSpan"/> waits without limit; other negative values and
+    /// values above <see cref="int.MaxValue"/> milliseconds are rejected by <see cref="MiSession.Subscribe"/>.
     /// </summary>
     public TimeSpan CancelTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }
@@ -60,6 +61,13 @@ internal sealed class SubscriptionCore : IDisposable
         Action release)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        // Dispose passes this to a wait that rejects other values, and by then it is too late to throw.
+        if (cancelTimeout != Timeout.InfiniteTimeSpan)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(cancelTimeout, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(cancelTimeout, TimeSpan.FromMilliseconds(int.MaxValue));
+        }
+
         _handler = handler;
         _onError = onError;
         _capacity = capacity;
