@@ -106,14 +106,18 @@ public class MiResultTests(ITestOutputHelper output)
     [Fact]
     public void SubscribeFailure_CarriesTheExtendedErrorFromMiDll()
     {
-        using var app = MiApplication.Initialize();
-        using var session = app.NewLocalSession();
+        // No "using": see the remarks on MiSubscribeTests.
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
         var errors = new System.Collections.Concurrent.BlockingCollection<Exception>();
 
-        using var subscription = session.Subscribe("root/cimv2", "WQL", "SELECT * FROM NoSuchClass_NativeCim", _ => { }, errors.Add);
+        var subscription = session.Subscribe("root/cimv2", "WQL", "SELECT * FROM NoSuchClass_NativeCim", _ => { }, errors.Add);
 
         Assert.True(errors.TryTake(out var error, TimeSpan.FromSeconds(30)), "the subscription did not report an error");
         AssertExtendedError(Assert.IsType<MiException>(error));
+        Bounded.Dispose(subscription);
+        Bounded.Dispose(session);
+        Bounded.Dispose(app);
     }
 
     [Fact]

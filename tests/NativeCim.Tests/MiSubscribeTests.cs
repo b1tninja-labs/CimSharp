@@ -9,6 +9,11 @@ using Xunit.Abstractions;
 namespace NativeCim.Tests;
 
 /// <summary>Subscribes through the real Mi.dll. Read-only: it only watches for a short-lived child process.</summary>
+/// <remarks>
+/// No "using" on an application, session or subscription: after a subscription that leaked, MI_Session_Close blocks
+/// for ever, and unwinding into it would turn a failed assertion into a hang. Each is disposed by
+/// <see cref="Bounded.Dispose"/>, and left open when a test fails first.
+/// </remarks>
 public class MiSubscribeTests(ITestOutputHelper output)
 {
     private static readonly string[] Queries =
@@ -45,8 +50,6 @@ public class MiSubscribeTests(ITestOutputHelper output)
     [SkippableFact]
     public void Subscribe_ProcessCreation_DeliversSnapshotAndDisposeIsClean()
     {
-        // No "using": after a Dispose that leaked, MI_Session_Close blocks for ever, and unwinding into it would
-        // turn the assertion below into a hang.
         var app = MiApplication.Initialize("nativecim/tests/0.0.1");
         var session = app.NewLocalSession();
 
@@ -56,58 +59,57 @@ public class MiSubscribeTests(ITestOutputHelper output)
             var got = new System.Collections.Concurrent.ConcurrentQueue<CimInstance>();
             var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
             var subscription = session.Subscribe("root/cimv2", "WQL", query, got.Enqueue, errors.Enqueue);
-            using (subscription)
+            // WITHIN 1 is polled, so the process must outlive a poll: cmd runs a ~3 second ping, then exits.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            CimInstance? hit = null;
+            var children = new HashSet<uint>(); // only a child started here counts, not any cmd.exe on the machine
+            while (DateTime.UtcNow < deadline && hit is null && errors.IsEmpty)
             {
-                // WITHIN 1 is polled, so the process must outlive a poll: cmd runs a ~3 second ping, then exits.
-                var deadline = DateTime.UtcNow.AddSeconds(15);
-                CimInstance? hit = null;
-                var children = new HashSet<uint>(); // only a child started here counts, not any cmd.exe on the machine
-                while (DateTime.UtcNow < deadline && hit is null && errors.IsEmpty)
+                using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false }))
                 {
-                    using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false }))
-                    {
-                        children.Add((uint)p!.Id);
-                        p.WaitForExit();
-                    }
-
-                    Thread.Sleep(500);
-                    hit = got.FirstOrDefault(i => IsStartOf(i, children));
+                    children.Add((uint)p!.Id);
+                    p.WaitForExit();
                 }
 
-                if (hit is null)
-                {
-                    // Only a denial is a reason to try the next query or skip. Silence or any other error is a failure.
-                    var reason = errors.TryPeek(out var e) ? e.Message : "no error";
-                    Assert.True(e is MiException { Result: MiResult.AccessDenied }, $"{query}: no indication ({reason})");
-                    denied.Add($"{query}: {reason}");
-                    continue;
-                }
-
-                output.WriteLine($"Query: {query}");
-                output.WriteLine($"Indication class: {hit.ClassName}; properties: {string.Join(", ", hit.Properties.Keys)}");
-                var inner = hit.GetInstance("TargetInstance");
-                if (inner is not null)
-                {
-                    Assert.Equal("Win32_Process", inner.ClassName);
-                    Assert.Equal("cmd.exe", inner["Name"] as string, ignoreCase: true);
-                    output.WriteLine($"TargetInstance.Name = {inner["Name"]}");
-                }
-                else
-                {
-                    Assert.Equal("cmd.exe", hit["ProcessName"] as string, ignoreCase: true);
-                }
+                Thread.Sleep(500);
+                hit = got.FirstOrDefault(i => IsStartOf(i, children));
             }
 
+            if (hit is null)
+            {
+                // Only a denial is a reason to try the next query or skip. Silence or any other error is a failure.
+                var reason = errors.TryPeek(out var e) ? e.Message : "no error";
+                Assert.True(e is MiException { Result: MiResult.AccessDenied }, $"{query}: no indication ({reason})");
+                Bounded.Dispose(subscription);
+                denied.Add($"{query}: {reason}");
+                continue;
+            }
+
+            output.WriteLine($"Query: {query}");
+            output.WriteLine($"Indication class: {hit.ClassName}; properties: {string.Join(", ", hit.Properties.Keys)}");
+            var inner = hit.GetInstance("TargetInstance");
+            if (inner is not null)
+            {
+                Assert.Equal("Win32_Process", inner.ClassName);
+                Assert.Equal("cmd.exe", inner["Name"] as string, ignoreCase: true);
+                output.WriteLine($"TargetInstance.Name = {inner["Name"]}");
+            }
+            else
+            {
+                Assert.Equal("cmd.exe", hit["ProcessName"] as string, ignoreCase: true);
+            }
+
+            Bounded.Dispose(subscription);
             Assert.True(subscription.Completed.IsCompleted, "Dispose must wait for the final callback");
             Assert.False(subscription.Leaked);
             Assert.True(errors.IsEmpty, errors.TryPeek(out var err) ? err.Message : "");
-            session.Dispose();
-            app.Dispose();
+            Bounded.Dispose(session);
+            Bounded.Dispose(app);
             return;
         }
 
-        session.Dispose();
-        app.Dispose();
+        Bounded.Dispose(session);
+        Bounded.Dispose(app);
 
         Skip.If(true, "No event subscription was usable by this user on this machine: " + string.Join(" | ", denied));
     }
@@ -115,33 +117,33 @@ public class MiSubscribeTests(ITestOutputHelper output)
     [SkippableFact]
     public void Subscribe_BadQuery_ReportsErrorAndDisposeDoesNotHang()
     {
-        using var app = MiApplication.Initialize();
-        using var session = app.NewLocalSession();
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
         var errors = new ConcurrentQueue<Exception>();
 
         var subscription = SubscribeOrSkip(session, "SELECT * FROM NoSuchEventClass_NativeCim", _ => { }, errors.Enqueue);
-        using (subscription)
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromSeconds(10) && errors.IsEmpty)
         {
-            var sw = Stopwatch.StartNew();
-            while (sw.Elapsed < TimeSpan.FromSeconds(10) && errors.IsEmpty)
-            {
-                Thread.Sleep(50);
-            }
-
-            SkipIfDenied(errors);
-            Assert.True(errors.TryPeek(out var error), "a bad query should end the subscription with an error");
-            output.WriteLine("error: " + error.Message);
-            Assert.NotEqual(MiResult.Ok, Assert.IsType<MiException>(error).Result);
+            Thread.Sleep(50);
         }
 
+        SkipIfDenied(errors);
+        Assert.True(errors.TryPeek(out var error), "a bad query should end the subscription with an error");
+        output.WriteLine("error: " + error.Message);
+        Assert.NotEqual(MiResult.Ok, Assert.IsType<MiException>(error).Result);
+
+        Bounded.Dispose(subscription);
         Assert.False(subscription.Leaked);
+        Bounded.Dispose(session);
+        Bounded.Dispose(app);
     }
 
     [SkippableFact]
     public void Subscribe_RepeatedStartDispose_DoesNotCrashOrLeak()
     {
-        using var app = MiApplication.Initialize();
-        using var session = app.NewLocalSession();
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
         var errors = new ConcurrentQueue<Exception>();
         for (var i = 0; i < 20; i++)
         {
@@ -151,10 +153,12 @@ public class MiSubscribeTests(ITestOutputHelper output)
                 Thread.Sleep(i * 5);
             }
 
-            subscription.Dispose();
+            Bounded.Dispose(subscription);
             Assert.False(subscription.Leaked);
         }
 
+        Bounded.Dispose(session);
+        Bounded.Dispose(app);
         SkipIfDenied(errors);
         Assert.True(errors.IsEmpty, errors.TryPeek(out var error) ? error.Message : "");
     }
@@ -162,7 +166,6 @@ public class MiSubscribeTests(ITestOutputHelper output)
     [SkippableFact]
     public void Session_Dispose_StopsLiveSubscriptions()
     {
-        // No "using": if the session does not close, MI_Application_Close would block behind it for ever.
         var app = MiApplication.Initialize();
         var session = app.NewLocalSession();
         var errors = new ConcurrentQueue<Exception>();
@@ -183,7 +186,7 @@ public class MiSubscribeTests(ITestOutputHelper output)
             // Free the blocked thread so that the run can end, then fail below.
             foreach (var subscription in subscriptions)
             {
-                subscription.Dispose();
+                _ = Bounded.Returns(subscription.Dispose, TimeSpan.FromSeconds(5));
             }
 
             closer.Join(TimeSpan.FromSeconds(15));
@@ -198,6 +201,6 @@ public class MiSubscribeTests(ITestOutputHelper output)
             Assert.True(s.Completed.IsCompleted, "a subscription was still live after its session was disposed");
             Assert.False(s.Leaked);
         });
-        app.Dispose();
+        Bounded.Dispose(app);
     }
 }
