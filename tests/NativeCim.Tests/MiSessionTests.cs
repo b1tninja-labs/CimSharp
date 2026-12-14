@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Principal;
 using NativeCim.Interop;
 using Xunit;
@@ -46,6 +47,32 @@ public class MiSessionTests(ITestOutputHelper output)
         Assert.NotEmpty(data);
         Assert.Equal(Convert.ToInt64(tables["Size"]), data.Length);
         output.WriteLine($"SMBiosData: {data.Length} bytes");
+    }
+
+    [Fact]
+    public void Query_CallbackThrowsWithResultsPending_ThrowsInsteadOfHanging()
+    {
+        // A synchronous operation cannot be closed with results still unread. The query returns many
+        // instances and the first one throws, so the rest are pending when the operation is closed.
+        var app = MiApplication.Initialize();
+        var session = app.NewLocalSession();
+        var runQuery = typeof(MiSession).GetMethod("RunQuery", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Action<nint> fail = _ => throw new InvalidDataException("first instance");
+
+        Exception? thrown = null;
+        var worker = new Thread(() => thrown = Record.Exception(
+            () => runQuery.Invoke(session, ["root/cimv2", "SELECT * FROM Win32_Process", fail])))
+        {
+            IsBackground = true,
+        };
+        worker.Start();
+
+        // On a hang the session and application are left open: closing them would block this test too.
+        Assert.True(worker.Join(TimeSpan.FromSeconds(30)), "closing the operation blocked");
+        Assert.IsType<InvalidDataException>(Assert.IsType<TargetInvocationException>(thrown).InnerException);
+        Assert.NotEmpty(session.QueryInstances("root/cimv2", "SELECT Name FROM Win32_OperatingSystem"));
+        session.Dispose();
+        app.Dispose();
     }
 
     [Fact]

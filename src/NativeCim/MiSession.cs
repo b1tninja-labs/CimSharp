@@ -175,13 +175,47 @@ public sealed unsafe class MiSession : IDisposable
 
             if (instance != null)
             {
-                onInstance((nint)instance);
+                try
+                {
+                    onInstance((nint)instance);
+                }
+                catch
+                {
+                    if (moreResults != 0)
+                    {
+                        CancelAndConsume(operation);
+                    }
+
+                    throw;
+                }
             }
 
             if (moreResults == 0 && result != MiResult.Ok)
             {
                 // completionDetails belongs to the operation (mi.h declares it const): copy it now, never delete it.
                 throw new MiException(result, $"{what} failed: {MiInterop.ReadString(errorMessage) ?? "no message"}", MiInterop.TrySnapshot(completionDetails));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A synchronous operation cannot be closed until its results are consumed (MI_Operation_Close remarks), so
+    /// an abandoned one is cancelled and then read to its final result. Errors are ignored: the caller is
+    /// already throwing the exception that made it give up.
+    /// </summary>
+    private static void CancelAndConsume(MI_Operation* operation)
+    {
+        operation->Ft->Cancel(operation, 0);
+        byte moreResults = 1;
+        while (moreResults != 0)
+        {
+            MI_Instance* instance = null;
+            MiResult result = MiResult.Ok;
+            char* errorMessage = null;
+            MI_Instance* completionDetails = null;
+            if (operation->Ft->GetInstance(operation, &instance, &moreResults, &result, &errorMessage, &completionDetails) != MiResult.Ok)
+            {
+                return;
             }
         }
     }
