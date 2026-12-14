@@ -25,21 +25,13 @@ public class MiSubscriptionCoreTests
         return made;
     }
 
-    // For calls that a regression would block for ever: the test then fails by assertion instead of hanging.
-    private static bool ReturnsWithin(Action action, TimeSpan limit)
-    {
-        var thread = new Thread(() => action()) { IsBackground = true };
-        thread.Start();
-        return thread.Join(limit);
-    }
-
     [Fact]
     public void Deliver_RunsHandlerInOrderOnAnotherThread()
     {
         var seen = new List<int>();
         var threads = new HashSet<int>();
         var done = new ManualResetEventSlim();
-        using var core = Make(i =>
+        var core = Make(i =>
         {
             lock (seen)
             {
@@ -61,6 +53,8 @@ public class MiSubscriptionCoreTests
         Assert.Equal(Enumerable.Range(0, 50), seen);
         Assert.DoesNotContain(Environment.CurrentManagedThreadId, threads);
         Assert.Single(threads);
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
@@ -68,7 +62,7 @@ public class MiSubscriptionCoreTests
     {
         var errors = new List<Exception>();
         var good = new ManualResetEventSlim();
-        using var core = Make(i =>
+        var core = Make(i =>
         {
             if ((int)i["N"]! == 1)
             {
@@ -84,13 +78,15 @@ public class MiSubscriptionCoreTests
         Assert.True(good.Wait(5000));
         Assert.Equal(1, core.HandlerFaultCount);
         Assert.IsType<InvalidOperationException>(Assert.Single(errors));
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
     public void ThrowingErrorCallback_DoesNotKillDispatcher()
     {
         var good = new ManualResetEventSlim();
-        using var core = Make(i =>
+        var core = Make(i =>
         {
             if ((int)i["N"]! == 1)
             {
@@ -103,6 +99,8 @@ public class MiSubscriptionCoreTests
         core.Deliver(Item(1));
         core.Deliver(Item(2));
         Assert.True(good.Wait(5000));
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
@@ -112,7 +110,7 @@ public class MiSubscriptionCoreTests
         var started = new ManualResetEventSlim();
         var seen = new List<int>();
         var threads = new HashSet<(int Id, string? Name, bool Pool)>();
-        using var core = Make(i =>
+        var core = Make(i =>
         {
             lock (seen)
             {
@@ -131,10 +129,10 @@ public class MiSubscriptionCoreTests
         try
         {
             // Deliver runs on the MI thread, faked here, so that a Deliver that blocks cannot hang the test.
-            Assert.True(ReturnsWithin(() => core.Deliver(Item(0)), TimeSpan.FromSeconds(5)), "Deliver must not wait for the handler");
+            Assert.True(Bounded.Returns(() => core.Deliver(Item(0)), TimeSpan.FromSeconds(5)), "Deliver must not wait for the handler");
             Assert.True(started.Wait(5000)); // item 0 is in the handler; the queue is now empty
 
-            var delivered = ReturnsWithin(() =>
+            var delivered = Bounded.Returns(() =>
             {
                 for (var i = 1; i <= 10; i++)
                 {
@@ -158,6 +156,8 @@ public class MiSubscriptionCoreTests
             Assert.Equal("NativeCim.MiSubscription", thread.Name);
             Assert.False(thread.Pool);
         }
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
@@ -177,11 +177,12 @@ public class MiSubscriptionCoreTests
             core.Deliver(Item(1));
             Log("final");
             core.Complete(MiResult.Failed, "cancelled");
-        });
+        })
+        { IsBackground = true };
         native.Start();
 
-        core.Dispose();
-        native.Join();
+        Bounded.Dispose(core);
+        Assert.True(native.Join(TimeSpan.FromSeconds(10)), "the fake native side did not finish");
 
         Assert.Equal(["cancel", "final", "release"], log);
         Assert.False(core.Leaked);
@@ -216,14 +217,14 @@ public class MiSubscriptionCoreTests
         Assert.False(IsNull("_callbacks"));
         Assert.True(((GCHandle)Field("_context")).IsAllocated);
 
-        subscription.Dispose();
+        Bounded.Dispose(subscription);
 
         Assert.False(subscription.Leaked);
         Assert.True(IsNull("_operation"), "the operation struct was not freed");
         Assert.True(IsNull("_callbacks"), "the callbacks struct was not freed");
         Assert.False(((GCHandle)Field("_context")).IsAllocated, "the GCHandle was not freed");
-        Assert.True(ReturnsWithin(session.Dispose, TimeSpan.FromSeconds(15)), "the operation was not closed: MI_Session_Close never returned");
-        app.Dispose();
+        Assert.True(Bounded.Returns(session.Dispose, TimeSpan.FromSeconds(15)), "the operation was not closed: MI_Session_Close never returned");
+        Bounded.Dispose(app);
     }
 
     [Fact]
@@ -259,11 +260,14 @@ public class MiSubscriptionCoreTests
                 }
 
                 core.Complete(MiResult.Ok, null);
-            });
+            })
+            { IsBackground = true };
             native.Start();
             Thread.Sleep(round % 3);
-            core.Dispose();
-            native.Join();
+            Bounded.Dispose(core);
+            var finished = native.Join(TimeSpan.FromSeconds(5));
+            Volatile.Write(ref cancelledFlag, 1); // ends the fake native side even if Dispose never cancelled it
+            Assert.True(finished, "Dispose did not cancel: the fake native side was still delivering");
 
             Assert.Equal(1, Volatile.Read(ref released));
             Assert.Equal(0, useAfterRelease);
@@ -275,7 +279,7 @@ public class MiSubscriptionCoreTests
     {
         var released = false;
         var core = Make(_ => { }, cancel: () => { }, release: () => released = true, timeout: TimeSpan.FromMilliseconds(100));
-        var returned = ReturnsWithin(core.Dispose, TimeSpan.FromSeconds(10));
+        var returned = Bounded.Returns(core.Dispose, TimeSpan.FromSeconds(10));
         if (!returned)
         {
             core.Complete(MiResult.Ok, null); // unblock the waiting Dispose, then fail
@@ -292,8 +296,8 @@ public class MiSubscriptionCoreTests
         var releases = 0;
         var core = Make(_ => { }, release: () => releases++);
         core.Complete(MiResult.Ok, null);
-        core.Dispose();
-        core.Dispose();
+        Bounded.Dispose(core);
+        Bounded.Dispose(core);
         Assert.Equal(1, releases);
     }
 
@@ -321,7 +325,7 @@ public class MiSubscriptionCoreTests
 
         SpinWait.SpinUntil(() => Volatile.Read(ref inHandler) == 1, 5000);
         core.Complete(MiResult.Ok, null);
-        core.Dispose();
+        Bounded.Dispose(core);
         Volatile.Write(ref disposed, 1);
 
         Assert.Equal(0, Volatile.Read(ref inHandler)); // Dispose joined the dispatcher
@@ -350,25 +354,29 @@ public class MiSubscriptionCoreTests
     public async Task FinalError_IsReportedOnceAndCompletesTask()
     {
         var errors = new List<Exception>();
-        using var core = Make(_ => { }, errors.Add);
+        var core = Make(_ => { }, errors.Add);
         core.Complete(MiResult.AccessDenied, "denied");
 
         Assert.Equal(MiResult.AccessDenied, await core.Completed.WaitAsync(TimeSpan.FromSeconds(5)));
         var ex = Assert.IsType<MiException>(Assert.Single(errors));
         Assert.Equal(MiResult.AccessDenied, ex.Result);
         Assert.Contains("denied", ex.Message);
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
     public async Task FinalError_HandsTheExtendedErrorToTheException()
     {
         var errors = new List<Exception>();
-        using var core = Make(_ => { }, errors.Add);
+        var core = Make(_ => { }, errors.Add);
         core.Complete(MiResult.AccessDenied, "denied", Item(7));
 
         await core.Completed.WaitAsync(TimeSpan.FromSeconds(5));
         var ex = Assert.IsType<MiException>(Assert.Single(errors));
         Assert.Equal(7, ex.ExtendedError!["N"]);
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
@@ -377,14 +385,14 @@ public class MiSubscriptionCoreTests
         var errors = new List<Exception>();
         SubscriptionCore? core = null;
         core = Make(_ => { }, errors.Add, cancel: () => core!.Complete(MiResult.Failed, "cancelled"));
-        core.Dispose();
+        Bounded.Dispose(core);
         Assert.Empty(errors);
 
         // By contrast: a handler exception is reported and the subscription goes on, and a final error that
         // we did not cause is reported as MiException and completes Completed.
         var reported = new List<Exception>();
         var next = new ManualResetEventSlim();
-        using var other = Make(i =>
+        var other = Make(i =>
         {
             if ((int)i["N"]! == 1)
             {
@@ -403,6 +411,8 @@ public class MiSubscriptionCoreTests
             reported,
             e => Assert.IsType<InvalidOperationException>(e),
             e => Assert.Equal(MiResult.AccessDenied, Assert.IsType<MiException>(e).Result));
+
+        Bounded.Dispose(other);
     }
 
     [Fact]
@@ -410,12 +420,14 @@ public class MiSubscriptionCoreTests
     {
         var order = new List<string>();
         var done = new ManualResetEventSlim();
-        using var core = Make(i => { lock (order) { order.Add("item"); } }, _ => { lock (order) { order.Add("error"); } done.Set(); });
+        var core = Make(i => { lock (order) { order.Add("item"); } }, _ => { lock (order) { order.Add("error"); } done.Set(); });
         core.Deliver(Item(1));
         core.Deliver(Item(2));
         core.Complete(MiResult.Failed, "x");
         Assert.True(done.Wait(5000));
         Assert.Equal(["item", "item", "error"], order);
+
+        Bounded.Dispose(core);
     }
 
     [Fact]
