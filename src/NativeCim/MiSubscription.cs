@@ -283,9 +283,10 @@ public sealed unsafe class MiSubscription : IDisposable
         Action<Exception>? onError,
         MiSubscribeOptions options)
     {
+        // The core validates the options and may throw, so it comes before anything native is allocated.
+        _core = new SubscriptionCore(handler, onError, options.QueueCapacity, options.CancelTimeout, CancelNative, ReleaseNative);
         _operation = (MI_Operation*)NativeMemory.AllocZeroed((nuint)sizeof(MI_Operation));
         _callbacks = (MI_OperationCallbacks*)NativeMemory.AllocZeroed((nuint)sizeof(MI_OperationCallbacks));
-        _core = new SubscriptionCore(handler, onError, options.QueueCapacity, options.CancelTimeout, CancelNative, ReleaseNative);
         _context = GCHandle.Alloc(_core);
         _callbacks->CallbackContext = (void*)GCHandle.ToIntPtr(_context);
         _callbacks->IndicationResult = &OnIndication;
