@@ -41,6 +41,7 @@ internal sealed class SubscriptionCore : IDisposable
     private readonly Queue<CimInstance> _queue = new();
     private readonly object _gate = new();
     private readonly ManualResetEventSlim _finalSeen = new(false);
+    private readonly ManualResetEventSlim _disposed = new(false);
     private readonly TaskCompletionSource<MiResult> _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _dispatcher;
     private bool _final;
@@ -236,15 +237,34 @@ internal sealed class SubscriptionCore : IDisposable
     /// <summary>
     /// Cancels, waits for the final callback, only then releases native state, and stops the dispatcher.
     /// After it returns the handler is not running and will not run again (unless called from the handler
-    /// itself, where the in-flight call finishes first).
+    /// itself, where the in-flight call finishes first). A concurrent second call waits for the first.
     /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposeStarted, 1) != 0)
         {
+            // A concurrent caller waits for the first one, so the handler has stopped when any Dispose returns.
+            // The handler itself cannot wait: the first Dispose is joining its thread.
+            if (!IsDispatcherThread)
+            {
+                _disposed.Wait();
+            }
+
             return;
         }
 
+        try
+        {
+            DisposeCore();
+        }
+        finally
+        {
+            _disposed.Set();
+        }
+    }
+
+    private void DisposeCore()
+    {
         // Stop handing out work first so nothing new reaches the handler while shutting down.
         lock (_gate)
         {

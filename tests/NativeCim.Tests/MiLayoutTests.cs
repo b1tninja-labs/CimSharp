@@ -147,4 +147,43 @@ public class MiLayoutTests
         Assert.IsType<ArgumentNullException>(thrown);
         Assert.Empty(parameters.Snapshot().Properties);
     }
+
+    [Fact]
+    public void SecondConcurrentDispose_WaitsUntilTheHandlerHasStopped()
+    {
+        // The doc of Dispose: "After it returns the handler is not running". That holds for every caller.
+        var inHandler = new ManualResetEventSlim();
+        var releaseHandler = new ManualResetEventSlim();
+        var cancelled = new ManualResetEventSlim();
+        SubscriptionCore? core = null;
+        core = new SubscriptionCore(
+            _ =>
+            {
+                inHandler.Set();
+                releaseHandler.Wait();
+            },
+            null,
+            4,
+            TimeSpan.FromSeconds(10),
+            () =>
+            {
+                cancelled.Set();
+                core!.Complete(MiResult.Ok, null);
+            },
+            () => { });
+        core.Deliver(new CimInstance("Evt", new Dictionary<string, object?>()));
+        Assert.True(inHandler.Wait(5000));
+
+        var first = new Thread(core.Dispose) { IsBackground = true };
+        first.Start();
+        Assert.True(cancelled.Wait(5000)); // the first Dispose is under way and waits for the handler
+        var second = new Thread(core.Dispose) { IsBackground = true };
+        second.Start();
+
+        var returnedEarly = second.Join(500);
+        releaseHandler.Set();
+        Assert.True(first.Join(5000));
+        Assert.True(second.Join(5000));
+        Assert.False(returnedEarly, "the second Dispose returned while the handler was still running");
+    }
 }
