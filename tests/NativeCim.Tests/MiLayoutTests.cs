@@ -133,4 +133,18 @@ public class MiLayoutTests
         Assert.True(sizeof(MI_Value) >= 40, "the real union is 40 bytes on x64 (36-byte datetime, 8-aligned)");
         Assert.Equal(36, sizeof(MI_Datetime));
     }
+
+    [Fact]
+    public void AddStringArray_NullElement_IsRejectedBeforeMiSeesIt()
+    {
+        // A null element became a null MI_Char* inside the array handed to MI_Instance_AddElement. MI accepted it and
+        // MiApplication.SerializeInstance (ToCimXml) then crashed the process with an access violation (0xC0000005).
+        using var app = MiApplication.Initialize();
+        using var parameters = app.NewParameterSet();
+
+        var thrown = Record.Exception(() => parameters.AddStringArray("Items", ["a", null!, "c"]));
+
+        Assert.IsType<ArgumentNullException>(thrown);
+        Assert.Empty(parameters.Snapshot().Properties);
+    }
 }
