@@ -34,10 +34,19 @@ public sealed unsafe class MiInstance : IDisposable
         }
     }
 
-    /// <summary>Adds a string-array element. Hyper-V passes embedded instances this way, as CIM-XML strings.</summary>
+    /// <summary>
+    /// Adds a string-array element. Hyper-V passes embedded instances this way, as CIM-XML strings.
+    /// A null element is rejected with <see cref="ArgumentNullException"/>: MI stores it, and serializing the instance then faults.
+    /// </summary>
     public void AddStringArray(string name, IReadOnlyList<string> values)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(values);
+        for (var i = 0; i < values.Count; i++)
+        {
+            ArgumentNullException.ThrowIfNull(values[i], nameof(values));
+        }
+
         var handles = new GCHandle[values.Count];
         var pointers = new nint[values.Count];
         try
