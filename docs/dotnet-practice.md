@@ -266,7 +266,7 @@ Microsoft Learn, the `dotnet/*` repositories and the repositories of well-regard
 - `windows-latest` moves to new images; hyperward notes pinning `windows-2025` as the alternative. Not pinned here;
   the SDK comes from `global.json`, so only the C++ toolchain moves.
 - **Never run on GitHub.** The workflow was parsed (`yaml.safe_load`) and its steps were run locally in the same order.
-  Unknown until the first run: whether the hosted image has the C++ workload and `vswhere`, and whether all 50 tests pass
+  Unknown until the first run: whether the hosted image has the C++ workload and `vswhere`, and whether all the tests pass
   as the runner user (one needs event-subscription rights and skips with a reason if it lacks them; the Hyper-V one
   skips when the namespace is inaccessible).
 - The job triggers on pull requests and pushes to `main` only, so pushing the `scaffold` branch spends no minutes.

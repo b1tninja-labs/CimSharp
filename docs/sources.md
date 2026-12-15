@@ -21,7 +21,7 @@ from memory: a source that was not read says so. The Microsoft Learn, DMTF and `
 | Source | Status | Notes |
 |---|---|---|
 | `mi.h`, Windows SDK 10.0.26100.0 (`C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\mi.h`) | Primary for every struct layout and function-table order. Read directly when the code was written (`docs/design.md`); **pinned 2026-12-06: 322,647 bytes, sha256 `C0C43BBDA10B59109484EC0D5569C2CD330BF1E81CE73F4182CF8FD6434492B3`.** | Size and sha256 re-verified 2026-12-12, and the line numbers in `docs/design.md` re-checked against the file. A header in the SDK, not a document any collection serves (`msdocs` serves the Learn pages about it, not the file). The line numbers in `docs/design.md` belong to this file; a different SDK moves them. Redistributing the header is not on offer: a pointer and a hash are enough. |
-| `Mi.dll` 10.0.26100.1 (`C:\Windows\System32\mi.dll`) | The behaviour the 50 tests observe. | A product, not a specification. Behaviour found only here (for example the provider hiding `Msvm_VirtualSystemManagementService` instead of denying access) is recorded in `docs/design.md` as an observation. |
+| `Mi.dll` 10.0.26100.1 (`C:\Windows\System32\mi.dll`) | The behaviour the tests observe. | A product, not a specification. Behaviour found only here (for example the provider hiding `Msvm_VirtualSystemManagementService` instead of denying access) is recorded in `docs/design.md` as an observation. |
 
 ## Not read, and not in any corpus
 
